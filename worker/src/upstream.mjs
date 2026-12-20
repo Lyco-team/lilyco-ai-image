@@ -56,6 +56,37 @@ export async function expandPromptWithAssist(idea, styleHint, env) {
     }
   }
 
+  if (env.AI && typeof env.AI.run === "function") {
+    try {
+      const aiRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        messages: [
+          {
+            role: "system",
+            content:
+              'You are an AI image prompt director. Reply with raw JSON only: {"prompt":"detailed English prompt","negative_prompt":"...","recommended_model":"nano-banana|seedream-5-flash|flux-pro|gpt-image-1|anima-local","aspect_ratio":"1:1|3:4|4:3|16:9|9:16","summary":"short Chinese explanation"}',
+          },
+          { role: "user", content: combined },
+        ],
+        max_tokens: 400,
+      });
+      const raw = String(aiRes?.response ?? "").trim();
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
+      if (parsed?.prompt) {
+        return {
+          prompt: String(parsed.prompt).slice(0, 1800),
+          negative_prompt: String(parsed.negative_prompt || "lowres, blurry, watermark, extra fingers").slice(0, 400),
+          recommended_model: String(parsed.recommended_model || "nano-banana"),
+          aspect_ratio: String(parsed.aspect_ratio || "3:4"),
+          summary: String(parsed.summary || "已通过 Workers AI 优化提示词与参数"),
+          source: "workers-ai",
+        };
+      }
+    } catch {
+      /* fall through to deterministic enhancer */
+    }
+  }
+
   let matched = STYLE_KEYWORDS.find((s) => s.match.test(combined));
   if (!matched) matched = STYLE_KEYWORDS[1];
   const aspect = /壁纸|横屏|风景|宽屏/.test(combined)
@@ -116,8 +147,44 @@ export function buildPreviewDataUrl({ modelName, prompt, aspectRatio, width, hei
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+const WORKERS_AI_MODEL_MAP = {
+  "nano-banana": "@cf/black-forest-labs/flux-1-schnell",
+  "seedream-5-flash": "@cf/black-forest-labs/flux-1-schnell",
+  "flux-pro": "@cf/black-forest-labs/flux-1-schnell",
+  "gpt-image-1": "@cf/black-forest-labs/flux-1-schnell",
+  "anima-local": "@cf/bytedance/stable-diffusion-xl-lightning",
+};
+
 export async function generateImageUpstream({ model, prompt, aspect, env }) {
   if (!env.IMAGE_API_KEY) {
+    if (env.AI && typeof env.AI.run === "function") {
+      const cfModel = WORKERS_AI_MODEL_MAP[model.id] || "@cf/black-forest-labs/flux-1-schnell";
+      const input = cfModel.includes("flux-1-schnell")
+        ? { prompt, steps: 4 }
+        : { prompt, width: Math.min(1024, aspect.width), height: Math.min(1024, aspect.height) };
+      const out = await env.AI.run(cfModel, input);
+      if (out && typeof out === "object" && typeof out.image === "string" && out.image.length > 0) {
+        return { mode: "live", b64_json: out.image, content_type: "image/jpeg" };
+      }
+      if (out instanceof ReadableStream) {
+        const buf = new Uint8Array(await new Response(out).arrayBuffer());
+        return { mode: "live", b64_json: bytesToBase64(buf), content_type: "image/png" };
+      }
+      if (out instanceof Uint8Array || out instanceof ArrayBuffer) {
+        const bytes = out instanceof Uint8Array ? out : new Uint8Array(out);
+        return { mode: "live", b64_json: bytesToBase64(bytes), content_type: "image/png" };
+      }
+      throw new Error("Cloudflare Workers AI 未返回有效图像数据");
+    }
     return {
       mode: "preview",
       image_url: buildPreviewDataUrl({
