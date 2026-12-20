@@ -28,5 +28,11 @@
       "binding": "IMAGES",
       "bucket_name": "lilyco-ai-image-assets"
     }
+  ],
+  "services": [
+    {
+      "binding": "ACCOUNT",
+      "service": "lilyco-account"
+    }
   ]
 }
