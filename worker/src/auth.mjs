@@ -65,11 +65,11 @@ export async function resolveUser(request, env) {
   const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
   const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
   try {
-    const resp = await fetch(`${base}/api/v1/account/session`, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(6000),
-    });
+    const req = new Request(`${base}/api/v1/account/session`, { method: "GET", headers });
+    const resp =
+      env.ACCOUNT && typeof env.ACCOUNT.fetch === "function"
+        ? await env.ACCOUNT.fetch(req)
+        : await fetch(req, { signal: AbortSignal.timeout(6000) });
     if (!resp.ok) return null;
     const data = await resp.json();
     if (!data?.ok || !data?.user?.id) return null;

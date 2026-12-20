@@ -22,6 +22,14 @@ function newJobId() {
   return `img_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
 }
 
+function accountFetch(env, path, init) {
+  const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
+  const req = new Request(`${base}${path}`, init);
+  if (env.ACCOUNT && typeof env.ACCOUNT.fetch === "function") {
+    return env.ACCOUNT.fetch(req);
+  }
+  return fetch(req);
+}
 async function readJson(request) {
   try {
     return await request.json();
@@ -230,12 +238,10 @@ export async function handleRequest(request, env = {}) {
 
   if (pathname === "/api/v1/image/auth/login" && request.method === "POST") {
     const body = await readJson(request);
-    const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
-    const resp = await fetch(`${base}/api/v1/auth/password/login`, {
+    const resp = await accountFetch(env, "/api/v1/auth/password/login", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ account: body?.account ?? "", password: body?.password ?? "" }),
-      signal: AbortSignal.timeout(8000),
     });
     const text = await resp.text();
     const setCookie = resp.headers.get("Set-Cookie");
@@ -250,8 +256,7 @@ export async function handleRequest(request, env = {}) {
   if (pathname === "/api/v1/image/auth/logout" && request.method === "POST") {
     const tok = extractSessionToken(request);
     if (tok) {
-      const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
-      await fetch(`${base}/api/v1/account/logout`, {
+      await accountFetch(env, "/api/v1/account/logout", {
         method: "POST",
         headers: { Authorization: `Bearer ${tok}` },
       }).catch(() => {});
