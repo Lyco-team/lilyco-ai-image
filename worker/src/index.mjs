@@ -81,7 +81,7 @@ async function handleGenerate(request, env) {
     }
   }
 
-  if (env.IMAGE_API_KEY && env.DB && user.points < model.points_cost) {
+  if ((env.IMAGE_API_KEY || env.AI) && env.DB && user.points < model.points_cost) {
     return json(
       { ok: false, code: "E_POINTS", message: `积分不足（需要 ${model.points_cost} 积分，当前 ${user.points} 积分），请先前往 Lilyco 钱包充值` },
       402,
@@ -100,14 +100,16 @@ async function handleGenerate(request, env) {
   let r2Key = "";
 
   if (result.b64_json) {
+    const contentType = result.content_type || "image/png";
+    const ext = contentType === "image/jpeg" ? "jpg" : "png";
     if (env.IMAGES) {
-      r2Key = `jobs/${user.id}/${jobId}.png`;
+      r2Key = `jobs/${user.id}/${jobId}.${ext}`;
       await env.IMAGES.put(r2Key, decodeBase64(result.b64_json), {
-        httpMetadata: { contentType: "image/png" },
+        httpMetadata: { contentType },
       });
       imageUrl = `/api/v1/image/file/${encodeURIComponent(r2Key)}`;
     } else {
-      imageUrl = `data:image/png;base64,${result.b64_json}`;
+      imageUrl = `data:${contentType};base64,${result.b64_json}`;
     }
   }
 
@@ -225,7 +227,8 @@ export async function handleRequest(request, env = {}) {
       ok: true,
       service: "lilyco-ai-image",
       upstream_configured: Boolean(env.IMAGE_API_KEY),
-      llm_assist_configured: Boolean(env.LLM_API_KEY),
+      workers_ai_configured: Boolean(env.AI),
+      llm_assist_configured: Boolean(env.LLM_API_KEY || env.AI),
       models_count: MODELS.length,
     });
   }
