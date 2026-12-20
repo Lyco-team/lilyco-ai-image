@@ -1,0 +1,33 @@
+{
+  "name": "lilyco-ai-image",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "ACCOUNT_API_BASE": "https://lilyco42.top",
+    "IMAGE_API_BASE": "https://api.openai.com/v1"
+  },
+  // Bind D1 and R2 after creating resources:
+  //   wrangler d1 create lilyco-ai-image
+  //   wrangler r2 bucket create lilyco-ai-image-assets
+  //   wrangler secret put IMAGE_API_KEY
+  //   wrangler secret put LLM_API_KEY
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lilyco-ai-image",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "lilyco-ai-image-assets"
+    }
+  ]
+}

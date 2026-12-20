@@ -1,0 +1,162 @@
+// Upstream AI image generation & prompt assistant adapters with safe preview fallback.
+
+const STYLE_KEYWORDS = [
+  { match: /二次元|动漫|番剧|立绘|萌|少女|少年/, model: "anima-local", tags: "anime key visual, cel shading, crisp lineart, expressive eyes" },
+  { match: /赛博|霓虹|科幻|机甲|未来/, model: "nano-banana", tags: "cyberpunk neon glow, volumetric fog, wet reflections, cinematic lighting" },
+  { match: /写实|照片|摄影|电影|人像|产品|棚拍/, model: "flux-pro", tags: "photorealistic, 85mm lens, natural rim lighting, film grain, ultra detailed" },
+  { match: /海报|文字|封面|标题|Logo|排版/, model: "gpt-image-1", tags: "clean editorial typography, balanced grid layout, gallery print quality" },
+  { match: /水彩|绘本|治愈|油画|国风|水墨/, model: "seedream-5-flash", tags: "painterly brushwork, rich atmospheric light, textured art paper" },
+];
+
+export async function expandPromptWithAssist(idea, styleHint, env) {
+  const trimmed = String(idea || "").trim();
+  const hint = String(styleHint || "").trim();
+  const combined = `${trimmed} ${hint}`.trim();
+
+  if (env.LLM_API_KEY) {
+    const base = String(env.LLM_API_BASE || env.IMAGE_API_BASE || "https://api.openai.com/v1").replace(/\/+$/, "");
+    try {
+      const resp = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.LLM_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: env.LLM_MODEL || "gpt-4o-mini",
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                'You are an AI image prompt director. Return strict JSON: {"prompt":"detailed English prompt","negative_prompt":"...","recommended_model":"nano-banana|seedream-5-flash|flux-pro|gpt-image-1|anima-local","aspect_ratio":"1:1|3:4|4:3|16:9|9:16","summary":"short Chinese explanation"}',
+            },
+            { role: "user", content: combined },
+          ],
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const raw = data?.choices?.[0]?.message?.content;
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.prompt) {
+          return {
+            prompt: String(parsed.prompt).slice(0, 1800),
+            negative_prompt: String(parsed.negative_prompt || "lowres, blurry, watermark, extra fingers").slice(0, 400),
+            recommended_model: String(parsed.recommended_model || "nano-banana"),
+            aspect_ratio: String(parsed.aspect_ratio || "3:4"),
+            summary: String(parsed.summary || "已根据你的描述优化画面构图与光影参数"),
+            source: "llm",
+          };
+        }
+      }
+    } catch {
+      /* fall through to deterministic enhancer */
+    }
+  }
+
+  let matched = STYLE_KEYWORDS.find((s) => s.match.test(combined));
+  if (!matched) matched = STYLE_KEYWORDS[1];
+  const aspect = /壁纸|横屏|风景|宽屏/.test(combined)
+    ? "16:9"
+    : /手机|竖屏|壁纸/.test(combined)
+      ? "9:16"
+      : /头像|图标|方图/.test(combined)
+        ? "1:1"
+        : "3:4";
+
+  return {
+    prompt: `${trimmed}${hint ? `, ${hint}` : ""}, ${matched.tags}, masterpiece, high detail, balanced composition`,
+    negative_prompt: "lowres, blurry, distorted anatomy, extra fingers, watermark, signature, artifacts",
+    recommended_model: matched.model,
+    aspect_ratio: aspect,
+    summary: `已匹配「${matched.model}」与 ${aspect} 构图，自动补全光影、质感与负向排除词。`,
+    source: "builtin",
+  };
+}
+
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function buildPreviewDataUrl({ modelName, prompt, aspectRatio, width, height }) {
+  const w = Math.min(960, width);
+  const h = Math.round((w * height) / width);
+  const snippet = escapeXml(prompt.slice(0, 90) + (prompt.length > 90 ? "…" : ""));
+  const title = escapeXml(modelName);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#064e3b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="35%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#bg)"/>
+  <rect width="100%" height="100%" fill="url(#glow)"/>
+  <rect x="28" y="28" width="${w - 56}" height="${h - 56}" rx="20" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
+  <text x="52" y="84" fill="#34d399" font-family="ui-monospace, monospace" font-size="16" font-weight="600">LILYCO AI IMAGE · PREVIEW MODE (${escapeXml(aspectRatio)})</text>
+  <text x="52" y="132" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="30" font-weight="700">${title}</text>
+  <foreignObject x="52" y="160" width="${w - 104}" height="${Math.max(120, h - 220)}">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="color:#cbd5e1;font-family:system-ui,sans-serif;font-size:18px;line-height:1.6;">
+      ${snippet}
+    </div>
+  </foreignObject>
+  <text x="52" y="${h - 52}" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="13">Bind IMAGE_API_KEY secret in Wrangler to switch to live upstream rendering.</text>
+</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export async function generateImageUpstream({ model, prompt, aspect, env }) {
+  if (!env.IMAGE_API_KEY) {
+    return {
+      mode: "preview",
+      image_url: buildPreviewDataUrl({
+        modelName: model.name,
+        prompt,
+        aspectRatio: aspect.key,
+        width: aspect.width,
+        height: aspect.height,
+      }),
+    };
+  }
+
+  const base = String(env.IMAGE_API_BASE || "https://api.openai.com/v1").replace(/\/+$/, "");
+  const resp = await fetch(`${base}/images/generations`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.IMAGE_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: model.upstream_model,
+      prompt,
+      n: 1,
+      size: aspect.size,
+      response_format: "b64_json",
+    }),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`上游生图服务返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  const data = await resp.json();
+  const item = data?.data?.[0];
+  if (item?.b64_json) {
+    return { mode: "live", b64_json: item.b64_json };
+  }
+  if (item?.url) {
+    return { mode: "live", image_url: String(item.url) };
+  }
+  throw new Error("上游未返回有效图片数据");
+}

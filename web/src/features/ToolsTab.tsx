@@ -1,0 +1,159 @@
+import { useState, type ChangeEvent } from "react";
+import { Download, Sliders, Upload } from "lucide-react";
+import { Badge, Button, Card } from "../components/ui/Primitives";
+
+type OutputFormat = "image/webp" | "image/jpeg" | "image/png";
+
+function formatKb(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function ToolsTab() {
+  const [srcName, setSrcName] = useState("");
+  const [srcSize, setSrcSize] = useState(0);
+  const [srcUrl, setSrcUrl] = useState("");
+  const [format, setFormat] = useState<OutputFormat>("image/webp");
+  const [quality, setQuality] = useState(85);
+  const [outUrl, setOutUrl] = useState("");
+  const [outSize, setOutSize] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setSrcName(file.name);
+    setSrcSize(file.size);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setSrcUrl(reader.result);
+        setOutUrl("");
+        setOutSize(0);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleConvert() {
+    if (!srcUrl) return;
+    setError(null);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        setError("浏览器不支持 Canvas 导出");
+        return;
+      }
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            setError("导出失败，请换一种目标格式重试");
+            return;
+          }
+          setOutSize(blob.size);
+          setOutUrl(URL.createObjectURL(blob));
+        },
+        format,
+        quality / 100,
+      );
+    };
+    img.onerror = () => setError("无法读取该图片文件");
+    img.src = srcUrl;
+  }
+
+  const ext = format === "image/webp" ? "webp" : format === "image/jpeg" ? "jpg" : "png";
+  const savedPct = srcSize > 0 && outSize > 0 ? Math.round((1 - outSize / srcSize) * 100) : 0;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <Card className="space-y-4 p-4 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+            <Sliders className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-white">浏览器本地图片压缩与格式转换</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              100% 本地 Canvas 处理，图片不上传服务器、不耗积分，支持 WebP / JPEG / PNG 极速互转。
+            </p>
+          </div>
+        </div>
+
+        <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-black/25 p-5 text-center transition hover:border-emerald-400/50">
+          <Upload className="h-5 w-5 text-emerald-300" />
+          <span className="text-sm font-medium text-slate-200">
+            {srcName ? `${srcName}（${formatKb(srcSize)}）` : "点击选择图片（PNG / JPG / WebP）"}
+          </span>
+          <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
+        </label>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="tool-format" className="block text-xs text-slate-400">
+              输出格式
+            </label>
+            <select
+              id="tool-format"
+              value={format}
+              onChange={(e) => setFormat(e.target.value as OutputFormat)}
+              className="min-h-11 w-full rounded-xl border border-white/15 bg-black/35 px-3 text-base text-white sm:text-sm"
+            >
+              <option value="image/webp">WebP（体积最小）</option>
+              <option value="image/jpeg">JPEG（通用摄影）</option>
+              <option value="image/png">PNG（无损透明）</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="tool-quality" className="block text-xs text-slate-400">
+              画质等级：{quality}%
+            </label>
+            <input
+              id="tool-quality"
+              type="range"
+              min={30}
+              max={100}
+              value={quality}
+              onChange={(e) => setQuality(Number(e.target.value))}
+              className="h-11 w-full accent-emerald-400"
+            />
+          </div>
+        </div>
+
+        {error && (
+          <p role="alert" className="text-sm text-amber-300">
+            {error}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={handleConvert} disabled={!srcUrl}>
+            立即本地压缩转换
+          </Button>
+          {outUrl && (
+            <>
+              <Badge tone="emerald">
+                输出 {formatKb(outSize)}（{savedPct >= 0 ? `减少 ${savedPct}%` : `增加 ${Math.abs(savedPct)}%`}）
+              </Badge>
+              <a
+                href={outUrl}
+                download={`lilyco-compressed.${ext}`}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-4 text-sm font-medium text-white hover:bg-white/[0.15]"
+              >
+                <Download className="h-4 w-4" />
+                下载 .{ext}
+              </a>
+            </>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}

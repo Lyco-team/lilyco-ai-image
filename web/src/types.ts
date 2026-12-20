@@ -1,0 +1,60 @@
+export interface ImageModel {
+  id: string;
+  name: string;
+  provider: string;
+  upstream_model: string;
+  points_cost: number;
+  allow_bonus_points: boolean;
+  badge: string;
+  tagline: string;
+  supports_img2img: boolean;
+  max_batch: number;
+}
+
+export interface AspectRatioOption {
+  size: string;
+  width: number;
+  height: number;
+  label: string;
+}
+
+export interface InspirationTemplate {
+  id: string;
+  title: string;
+  category: string;
+  model_id: string;
+  aspect_ratio: string;
+  accent: string;
+  prompt: string;
+  negative_prompt: string;
+}
+
+export interface ImageJob {
+  id: string;
+  user_id: number;
+  username: string;
+  model_id: string;
+  prompt: string;
+  negative_prompt: string;
+  aspect_ratio: string;
+  points_cost: number;
+  status: string;
+  mode: "live" | "preview" | string;
+  image_url: string;
+  created_at: number;
+}
+
+export interface AssistResult {
+  prompt: string;
+  negative_prompt: string;
+  recommended_model: string;
+  aspect_ratio: string;
+  summary: string;
+  source: string;
+}
+
+export interface CatalogResponse {
+  models: ImageModel[];
+  aspect_ratios: Record<string, AspectRatioOption>;
+  templates: InspirationTemplate[];
+}
