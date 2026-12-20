@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { imageApi } from "./api";
 import type { AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
-import { StudioTab } from "./features/StudioTab";
+import { StudioTab, type StudioDraft } from "./features/StudioTab";
 import { AssistTab } from "./features/AssistTab";
 import { TemplatesTab } from "./features/TemplatesTab";
 import { GalleryTab } from "./features/GalleryTab";
@@ -29,14 +29,19 @@ const TABS: { id: TabId; label: string; icon: typeof Sparkles }[] = [
 export default function App() {
   const [tab, setTab] = useState<TabId>("studio");
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
-  const [modelId, setModelId] = useState("nano-banana");
-  const [aspectRatio, setAspectRatio] = useState("3:4");
-  const [prompt, setPrompt] = useState("");
-  const [negativePrompt, setNegativePrompt] = useState("lowres, blurry, extra fingers, watermark");
+  const [draft, setDraft] = useState<StudioDraft>({
+    modelId: "nano-banana",
+    aspectRatio: "3:4",
+    prompt: "",
+    negativePrompt: "lowres, blurry, extra fingers, watermark",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ImageJob[]>([]);
   const [latestJob, setLatestJob] = useState<ImageJob | null>(null);
+
+  const updateDraft = (patch: Partial<StudioDraft>) =>
+    setDraft((prev) => ({ ...prev, ...patch }));
 
   useEffect(() => {
     let active = true;
@@ -52,15 +57,15 @@ export default function App() {
   }, []);
 
   async function handleGenerate() {
-    if (!prompt.trim() || busy) return;
+    if (!draft.prompt.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
       const job = await imageApi.generate({
-        prompt: prompt.trim(),
-        negative_prompt: negativePrompt.trim(),
-        model_id: modelId,
-        aspect_ratio: aspectRatio,
+        prompt: draft.prompt.trim(),
+        negative_prompt: draft.negativePrompt.trim(),
+        model_id: draft.modelId,
+        aspect_ratio: draft.aspectRatio,
         idempotency_key: crypto.randomUUID(),
       });
       setLatestJob(job);
@@ -73,30 +78,34 @@ export default function App() {
   }
 
   function handleApplyAssist(res: AssistResult) {
-    setPrompt(res.prompt);
-    setNegativePrompt(res.negative_prompt);
-    if (catalog?.models.some((m) => m.id === res.recommended_model)) {
-      setModelId(res.recommended_model);
-    }
-    if (catalog?.aspect_ratios[res.aspect_ratio]) {
-      setAspectRatio(res.aspect_ratio);
-    }
+    updateDraft({
+      prompt: res.prompt,
+      negativePrompt: res.negative_prompt,
+      ...(catalog?.models.some((m) => m.id === res.recommended_model)
+        ? { modelId: res.recommended_model }
+        : {}),
+      ...(catalog?.aspect_ratios[res.aspect_ratio] ? { aspectRatio: res.aspect_ratio } : {}),
+    });
     setTab("studio");
   }
 
   function handleUseTemplate(tpl: InspirationTemplate) {
-    setPrompt(tpl.prompt);
-    setNegativePrompt(tpl.negative_prompt);
-    setModelId(tpl.model_id);
-    setAspectRatio(tpl.aspect_ratio);
+    updateDraft({
+      prompt: tpl.prompt,
+      negativePrompt: tpl.negative_prompt,
+      modelId: tpl.model_id,
+      aspectRatio: tpl.aspect_ratio,
+    });
     setTab("studio");
   }
 
   function handleReuseJob(job: ImageJob) {
-    setPrompt(job.prompt);
-    setNegativePrompt(job.negative_prompt);
-    setModelId(job.model_id);
-    setAspectRatio(job.aspect_ratio);
+    updateDraft({
+      prompt: job.prompt,
+      negativePrompt: job.negative_prompt,
+      modelId: job.model_id,
+      aspectRatio: job.aspect_ratio,
+    });
     setTab("studio");
   }
 
@@ -183,19 +192,13 @@ export default function App() {
           <StudioTab
             models={catalog.models}
             aspectRatios={catalog.aspect_ratios}
-            modelId={modelId}
-            aspectRatio={aspectRatio}
-            prompt={prompt}
-            negativePrompt={negativePrompt}
-            busy={busy}
-            error={error}
-            latestJob={latestJob}
-            onModelChange={setModelId}
-            onAspectChange={setAspectRatio}
-            onPromptChange={setPrompt}
-            onNegativeChange={setNegativePrompt}
-            onGenerate={() => void handleGenerate()}
-            onOpenAssist={() => setTab("assist")}
+            draft={draft}
+            run={{ busy, error, latestJob }}
+            actions={{
+              onUpdateDraft: updateDraft,
+              onGenerate: () => void handleGenerate(),
+              onOpenAssist: () => setTab("assist"),
+            }}
           />
         )}
         {tab === "assist" && <AssistTab onApplyToStudio={handleApplyAssist} />}
