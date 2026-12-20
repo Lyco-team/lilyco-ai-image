@@ -1,4 +1,4 @@
-import type { AssistResult, CatalogResponse, ImageJob } from "./types";
+import type { AccountProfile, AssistResult, CatalogResponse, ImageJob } from "./types";
 
 const FALLBACK_CATALOG: CatalogResponse = {
   models: [
@@ -154,6 +154,54 @@ function authHeaders(): Record<string, string> {
 }
 
 export const imageApi = {
+  async me(): Promise<AccountProfile | null> {
+    try {
+      const resp = await fetch("/api/v1/image/me", {
+        headers: authHeaders(),
+        credentials: "include",
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { ok?: boolean; user?: AccountProfile["user"]; points?: number };
+      if (!data.ok || !data.user) return null;
+      return { user: data.user, points: Number(data.points ?? 0) };
+    } catch {
+      return null;
+    }
+  },
+
+  async login(account: string, password: string): Promise<void> {
+    const resp = await fetch("/api/v1/image/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ account, password }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; sub_token?: string; message?: string };
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? "登录失败，请检查账号或密码");
+    }
+    if (data.sub_token) {
+      try {
+        localStorage.setItem("lilyco42_wallet_session", data.sub_token);
+      } catch {
+        /* ignore */
+      }
+    }
+  },
+
+  async logout(): Promise<void> {
+    await fetch("/api/v1/image/auth/logout", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    }).catch(() => {});
+    try {
+      localStorage.removeItem("lilyco42_wallet_session");
+    } catch {
+      /* ignore */
+    }
+  },
+
   async catalog(): Promise<CatalogResponse> {
     try {
       const resp = await fetch("/api/v1/image/models", { headers: { Accept: "application/json" } });

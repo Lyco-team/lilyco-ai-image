@@ -58,3 +58,12 @@ export interface CatalogResponse {
   aspect_ratios: Record<string, AspectRatioOption>;
   templates: InspirationTemplate[];
 }
+
+export interface AccountProfile {
+  user: {
+    id: number;
+    username: string;
+    email: string;
+  };
+  points: number;
+}

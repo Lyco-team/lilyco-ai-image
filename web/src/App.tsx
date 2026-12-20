@@ -1,20 +1,23 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Images,
   LayoutGrid,
+  LogOut,
   Sliders,
   Sparkles,
+  User,
   Wallet,
   Wand2,
 } from "lucide-react";
 import { imageApi } from "./api";
-import type { AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
+import type { AccountProfile, AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
 import { StudioTab, type StudioDraft } from "./features/StudioTab";
 import { AssistTab } from "./features/AssistTab";
 import { TemplatesTab } from "./features/TemplatesTab";
 import { GalleryTab } from "./features/GalleryTab";
 import { ToolsTab } from "./features/ToolsTab";
+import { LoginModal } from "./features/LoginModal";
 
 type TabId = "studio" | "assist" | "templates" | "gallery" | "tools";
 
@@ -39,25 +42,35 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<ImageJob[]>([]);
   const [latestJob, setLatestJob] = useState<ImageJob | null>(null);
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
 
   const updateDraft = (patch: Partial<StudioDraft>) =>
     setDraft((prev) => ({ ...prev, ...patch }));
+
+  const refreshAccount = useCallback(async () => {
+    const [me, list] = await Promise.all([imageApi.me(), imageApi.listJobs()]);
+    setProfile(me);
+    setJobs(list);
+  }, []);
 
   useEffect(() => {
     let active = true;
     void imageApi.catalog().then((c) => {
       if (active) setCatalog(c);
     });
-    void imageApi.listJobs().then((list) => {
-      if (active) setJobs(list);
-    });
+    void refreshAccount();
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshAccount]);
 
   async function handleGenerate() {
     if (!draft.prompt.trim() || busy) return;
+    if (!profile) {
+      setLoginOpen(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -70,6 +83,7 @@ export default function App() {
       });
       setLatestJob(job);
       setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
+      void refreshAccount();
     } catch (err) {
       setError(err instanceof Error ? err.message : "生成失败，请稍后重试");
     } finally {
@@ -145,14 +159,36 @@ export default function App() {
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
             >
               <Wallet className="h-3.5 w-3.5" />
-              积分钱包
+              {profile ? `${profile.points.toLocaleString("zh-CN")} 积分` : "积分钱包"}
             </a>
-            <a
-              href="https://lilyco42.top/account/"
-              className="inline-flex min-h-10 items-center rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white transition hover:bg-white/[0.12]"
-            >
-              Lilyco 账号
-            </a>
+            {profile ? (
+              <div className="inline-flex items-center gap-1.5">
+                <a
+                  href="https://lilyco42.top/#/account"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white transition hover:bg-white/[0.12]"
+                >
+                  <User className="h-3.5 w-3.5 text-emerald-300" />
+                  {profile.user.username}
+                </a>
+                <button
+                  type="button"
+                  aria-label="退出登录"
+                  onClick={() => void imageApi.logout().then(refreshAccount)}
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setLoginOpen(true)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
+              >
+                <User className="h-3.5 w-3.5 text-emerald-300" />
+                登录 Lilyco 账号
+              </button>
+            )}
           </div>
         </div>
 
@@ -214,6 +250,12 @@ export default function App() {
         )}
         {tab === "tools" && <ToolsTab />}
       </main>
+
+      <LoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onSuccess={() => void refreshAccount()}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { resolveUser } from "./auth.mjs";
+import { extractSessionToken, resolveUser } from "./auth.mjs";
 import { ASPECT_RATIOS, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
 import { expandPromptWithAssist, generateImageUpstream } from "./upstream.mjs";
 
@@ -73,6 +73,13 @@ async function handleGenerate(request, env) {
     }
   }
 
+  if (env.IMAGE_API_KEY && env.DB && user.points < model.points_cost) {
+    return json(
+      { ok: false, code: "E_POINTS", message: `积分不足（需要 ${model.points_cost} 积分，当前 ${user.points} 积分），请先前往 Lilyco 钱包充值` },
+      402,
+    );
+  }
+
   const result = await generateImageUpstream({
     model,
     prompt,
@@ -116,13 +123,13 @@ async function handleGenerate(request, env) {
   };
 
   if (env.DB) {
-    await env.DB.prepare(
-      `INSERT INTO image_jobs
-       (id, user_id, username, idempotency_key, model_id, prompt, negative_prompt, aspect_ratio,
-        points_cost, status, mode, image_url, r2_key, is_public, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
-    )
-      .bind(
+    const stmts = [
+      env.DB.prepare(
+        `INSERT INTO image_jobs
+         (id, user_id, username, idempotency_key, model_id, prompt, negative_prompt, aspect_ratio,
+          points_cost, status, mode, image_url, r2_key, is_public, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
+      ).bind(
         job.id,
         job.user_id,
         job.username,
@@ -138,8 +145,17 @@ async function handleGenerate(request, env) {
         job.r2_key,
         job.is_public,
         job.created_at,
-      )
-      .run();
+      ),
+    ];
+    if (job.points_cost > 0) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO points_ledger(user_id, delta, kind, reference, reason, created_at)
+           VALUES (?1, ?2, 'ai_image', ?3, ?4, ?5)`,
+        ).bind(user.id, -job.points_cost, `ai_image:${job.id}`, `AI 绘图 · ${model.name}`, createdAt),
+      );
+    }
+    for (const stmt of stmts) await stmt.run();
   }
 
   return json({ ok: true, job }, 201);
@@ -203,6 +219,45 @@ export async function handleRequest(request, env = {}) {
       upstream_configured: Boolean(env.IMAGE_API_KEY),
       llm_assist_configured: Boolean(env.LLM_API_KEY),
       models_count: MODELS.length,
+    });
+  }
+
+  if (pathname === "/api/v1/image/me" && request.method === "GET") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, user: null, points: 0 }, 401);
+    return json({ ok: true, user: { id: user.id, username: user.username, email: user.email }, points: user.points });
+  }
+
+  if (pathname === "/api/v1/image/auth/login" && request.method === "POST") {
+    const body = await readJson(request);
+    const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
+    const resp = await fetch(`${base}/api/v1/auth/password/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ account: body?.account ?? "", password: body?.password ?? "" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const text = await resp.text();
+    const setCookie = resp.headers.get("Set-Cookie");
+    const headers = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      ...(setCookie ? { "Set-Cookie": setCookie } : {}),
+    };
+    return new Response(text, { status: resp.status, headers });
+  }
+
+  if (pathname === "/api/v1/image/auth/logout" && request.method === "POST") {
+    const tok = extractSessionToken(request);
+    if (tok) {
+      const base = String(env.ACCOUNT_API_BASE || "https://lilyco42.top").replace(/\/+$/, "");
+      await fetch(`${base}/api/v1/account/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tok}` },
+      }).catch(() => {});
+    }
+    return json({ ok: true }, 200, {
+      "Set-Cookie": "lilyco_session=; Domain=.lilyco42.top; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
     });
   }
 
