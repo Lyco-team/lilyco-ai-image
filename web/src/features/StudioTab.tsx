@@ -1,4 +1,4 @@
-import { Download, Gift, Image as ImageIcon, Loader2, Sparkles, Wallet, Wand2 } from "lucide-react";
+import { Crown, Download, Gift, Image as ImageIcon, Loader2, Sparkles, Upload, Wallet, Wand2, X } from "lucide-react";
 import type { AccountProfile, AspectRatioOption, ImageJob, ImageModel } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
@@ -7,6 +7,7 @@ export interface StudioDraft {
   aspectRatio: string;
   prompt: string;
   negativePrompt: string;
+  referenceImage?: string;
 }
 
 export interface StudioRunState {
@@ -35,7 +36,23 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
   const activeModel = models.find((m) => m.id === draft.modelId) ?? models[0];
   const freeLeft = profile ? Number(profile.free_trials_remaining ?? 0) : 2;
   const freeLimit = profile ? Number(profile.free_trial_limit ?? 2) : 2;
-  const isFreeNext = Boolean(profile && freeLeft > 0);
+  const mem = profile?.ai_membership;
+  const memberFreeLeft = mem ? mem.daily_remaining.image_free : 0;
+  const memberDiscount = mem ? mem.image_discount : 1.0;
+  const effectiveCost = activeModel ? Math.max(1, Math.round(activeModel.points_cost * memberDiscount)) : 10;
+  const isFreeNext = Boolean(profile && (memberFreeLeft > 0 || freeLeft > 0));
+
+  function handleRefUpload(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        actions.onUpdateDraft({ referenceImage: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   return (
     <div className="space-y-4">
@@ -46,6 +63,12 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
             <span className="text-[var(--lyco-sys-on-surface)]">
               <strong>新账号免费送 {freeLimit} 张 Google Nano Banana 正版原图</strong>
               <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 后续限时 ¥1/张（微信/支付宝按张充）</span>
+            </span>
+          ) : memberFreeLeft > 0 && mem ? (
+            <span className="text-[var(--lyco-sys-on-surface)]">
+              <Crown className="mr-1 inline h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+              <strong>{mem.label} · 今日免费生图剩余 {memberFreeLeft}/{mem.daily_limits.image_free} 张</strong>
+              <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 超额享 {Math.round(memberDiscount * 10)} 折积分</span>
             </span>
           ) : freeLeft > 0 ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
@@ -153,6 +176,45 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
           />
         </div>
 
+        {activeModel?.supports_img2img && (
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
+              参考图 / 图生图（可选，Vertex Nano Banana 原生支持）
+            </span>
+            {draft.referenceImage ? (
+              <div className="flex items-center gap-3 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-2.5">
+                <img
+                  src={draft.referenceImage}
+                  alt="reference"
+                  className="h-14 w-14 rounded-lg object-cover"
+                />
+                <span className="flex-1 text-xs text-[var(--lyco-sys-on-surface)]">
+                  已载入参考图，将在保持主体风格的基础上重绘
+                </span>
+                <button
+                  type="button"
+                  onClick={() => actions.onUpdateDraft({ referenceImage: "" })}
+                  aria-label="移除参考图"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] text-[var(--lyco-sys-on-surface-variant)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] px-3 text-xs text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-accent)]">
+                <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
+                上传参考图进行图生图 / 局部重绘（PNG/JPG ≤ 4MB）
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={(e) => handleRefUpload(e.target.files?.[0])}
+                />
+              </label>
+            )}
+          </div>
+        )}
+
         <div className="space-y-2">
           <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
             画面比例
@@ -210,9 +272,11 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
-              {isFreeNext
-                ? `免费生成 · 剩余 ${freeLeft} 次体验`
-                : `开始生成${activeModel ? ` · ${activeModel.points_cost} 积分` : ""}`}
+              {memberFreeLeft > 0
+                ? `AI 会员免费生成 · 今日剩余 ${memberFreeLeft} 张`
+                : isFreeNext
+                  ? `免费生成 · 剩余 ${freeLeft} 次体验`
+                  : `开始生成${activeModel ? ` · ${effectiveCost} 积分` : ""}`}
             </>
           )}
         </Button>

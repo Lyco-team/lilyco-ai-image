@@ -6,6 +6,7 @@ import {
   Keyboard,
   LayoutGrid,
   LogOut,
+  MessageSquare,
   Moon,
   Sliders,
   Sparkles,
@@ -26,17 +27,19 @@ import {
 } from "./i18n";
 import type { AccountProfile, AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
 import { StudioTab, type StudioDraft } from "./features/StudioTab";
+import { AiChatTab } from "./features/AiChatTab";
 import { AssistTab } from "./features/AssistTab";
 import { TemplatesTab } from "./features/TemplatesTab";
 import { GalleryTab } from "./features/GalleryTab";
 import { ToolsTab } from "./features/ToolsTab";
 import { LoginModal } from "./features/LoginModal";
 
-type TabId = "studio" | "assist" | "templates" | "gallery" | "tools";
+type TabId = "studio" | "chat" | "assist" | "templates" | "gallery" | "tools";
 type ThemeMode = "light" | "dark";
 
 const TABS: { id: TabId; labelKey: MessageKey; icon: typeof Sparkles }[] = [
   { id: "studio", labelKey: "tabStudio", icon: Sparkles },
+  { id: "chat", labelKey: "tabChat", icon: MessageSquare },
   { id: "assist", labelKey: "tabAssist", icon: Wand2 },
   { id: "templates", labelKey: "tabTemplates", icon: LayoutGrid },
   { id: "gallery", labelKey: "tabGallery", icon: Images },
@@ -179,6 +182,7 @@ export default function App() {
       const job = await imageApi.generate({
         prompt: draft.prompt.trim(),
         negative_prompt: draft.negativePrompt.trim(),
+        reference_image: draft.referenceImage || undefined,
         model_id: draft.modelId,
         aspect_ratio: draft.aspectRatio,
         idempotency_key: crypto.randomUUID(),
@@ -446,6 +450,13 @@ export default function App() {
               onOpenAssist: () => selectTab("assist"),
               onOpenLogin: () => setLoginOpen(true),
             }}
+          />
+        )}
+        {tab === "chat" && (
+          <AiChatTab
+            profile={profile}
+            onOpenLogin={() => setLoginOpen(true)}
+            onRefreshAccount={() => void refreshAccount()}
           />
         )}
         {tab === "assist" && <AssistTab onApplyToStudio={handleApplyAssist} />}

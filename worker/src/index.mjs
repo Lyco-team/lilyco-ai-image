@@ -1,7 +1,36 @@
 import { extractSessionToken, handleSyncWebhook, resolveUser } from "./auth.mjs";
 import { ASPECT_RATIOS, FREE_TRIAL_LIMIT, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
+import {
+  AI_TIERS,
+  buildQuotaSummary,
+  incrementDailyAiUsage,
+  readDailyAiUsage,
+  resolveAiMembership,
+} from "./membership.mjs";
 import { llmsTxt, openapiDocument } from "./openapi.mjs";
-import { expandPromptWithAssist, generateImageUpstream } from "./upstream.mjs";
+import {
+  chatCompletionUpstream,
+  expandPromptWithAssist,
+  generateImageUpstream,
+  synthesizeSpeechUpstream,
+} from "./upstream.mjs";
+
+const CHAT_MODELS = [
+  {
+    id: "gemini-3-flash-preview",
+    name: "Gemini 3 Flash",
+    tier_required: "free",
+    counter: "flash_calls",
+    tagline: "Google Vertex AI 极速多模态对话与代码助手",
+  },
+  {
+    id: "gemini-3.1-pro-preview",
+    name: "Gemini 3.1 Pro",
+    tier_required: "go",
+    counter: "pro_calls",
+    tagline: "Google Vertex AI 旗舰深度推理与架构分析（AI 会员专享）",
+  },
+];
 
 async function countCompletedJobs(env, userId) {
   if (!env.DB) return 0;
@@ -45,6 +74,7 @@ function accountFetch(env, path, init) {
   }
   return fetch(req);
 }
+
 async function readJson(request) {
   try {
     return await request.json();
@@ -60,6 +90,131 @@ function decodeBase64(b64) {
   return bytes;
 }
 
+async function handleAiChat(request, env) {
+  const user = await resolveUser(request, env);
+  if (!user) {
+    return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号后再使用 AI 对话" }, 401);
+  }
+  const body = await readJson(request);
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  if (!messages.length || messages.length > 40) {
+    return json({ ok: false, code: "E_MESSAGES", message: "请提供 1–40 条对话消息" }, 400);
+  }
+  const reqModel = String(body?.model || "gemini-3-flash-preview").trim();
+  const isPro = reqModel.includes("pro");
+  const targetModel = isPro ? "gemini-3.1-pro-preview" : "gemini-3-flash-preview";
+
+  const ts = nowSec();
+  const membership = await resolveAiMembership(env, user.id, ts);
+  const usage = await readDailyAiUsage(env, user.id);
+  const limit = isPro ? membership.pro_daily : membership.flash_daily;
+  const used = isPro ? usage.pro_calls : usage.flash_calls;
+
+  if (used >= limit) {
+    const tip = isPro && membership.rank === 0
+      ? "Gemini 3.1 Pro 为 AI 会员专享，前往商城开通 AI Go / Pro 即可解锁每日 Pro 推理额度"
+      : `今日 ${isPro ? "Gemini 3.1 Pro" : "Gemini 3 Flash"} 额度已用完（${used}/${limit}），升级 AI 会员可获最高 1000 次/日额度`;
+    return json(
+      {
+        ok: false,
+        code: "E_QUOTA",
+        message: tip,
+        upgrade_url: "https://lilyco42.top/#/store",
+        ai_membership: buildQuotaSummary(membership, usage),
+      },
+      402,
+    );
+  }
+
+  const stream = Boolean(body?.stream);
+  const upstreamResp = await chatCompletionUpstream({
+    model: targetModel,
+    messages,
+    stream,
+    maxTokens: Math.min(4096, Math.max(256, Number(body?.max_tokens || 2048))),
+    env,
+  });
+
+  await incrementDailyAiUsage(env, user.id, isPro ? "pro_calls" : "flash_calls", ts);
+
+  if (stream && upstreamResp.headers.get("Content-Type")?.includes("text/event-stream")) {
+    return new Response(upstreamResp.body, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  const data = await upstreamResp.json();
+  const nextUsage = {
+    ...usage,
+    flash_calls: usage.flash_calls + (isPro ? 0 : 1),
+    pro_calls: usage.pro_calls + (isPro ? 1 : 0),
+  };
+  return json({
+    ok: true,
+    model: data?.model || targetModel,
+    reply: data?.choices?.[0]?.message?.content || "",
+    usage: data?.usage || null,
+    ai_membership: buildQuotaSummary(membership, nextUsage),
+  });
+}
+
+async function handleAiTts(request, env) {
+  const user = await resolveUser(request, env);
+  if (!user) {
+    return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号后再使用 AI 语音合成" }, 401);
+  }
+  const body = await readJson(request);
+  const text = String(body?.text ?? body?.input ?? "").trim();
+  if (!text) {
+    return json({ ok: false, code: "E_TEXT", message: "请输入要合成语音的文本" }, 400);
+  }
+  const ts = nowSec();
+  const membership = await resolveAiMembership(env, user.id, ts);
+  const usage = await readDailyAiUsage(env, user.id);
+
+  if (text.length > membership.tts_max_chars) {
+    return json(
+      {
+        ok: false,
+        code: "E_TEXT_LIMIT",
+        message: `当前档位单次最多合成 ${membership.tts_max_chars} 字（AI 会员支持最高 2000 字）`,
+        upgrade_url: "https://lilyco42.top/#/store",
+      },
+      400,
+    );
+  }
+  if (usage.tts_calls >= membership.tts_daily) {
+    return json(
+      {
+        ok: false,
+        code: "E_QUOTA",
+        message: `今日 AI 语音合成额度已用完（${usage.tts_calls}/${membership.tts_daily}），开通 AI 会员可享最高 500 次/日免费 WaveNet 语音`,
+        upgrade_url: "https://lilyco42.top/#/store",
+      },
+      402,
+    );
+  }
+
+  const voice = String(body?.voice || "alloy").trim();
+  const speed = Number(body?.speed || 1.0);
+  const resp = await synthesizeSpeechUpstream({ input: text, voice, speed, env });
+  await incrementDailyAiUsage(env, user.id, "tts_calls", ts);
+
+  return new Response(resp.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 async function handleGenerate(request, env) {
   const user = await resolveUser(request, env);
   if (!user) {
@@ -69,12 +224,16 @@ async function handleGenerate(request, env) {
   const body = await readJson(request);
   const prompt = String(body?.prompt ?? "").trim();
   const negativePrompt = String(body?.negative_prompt ?? "").trim().slice(0, 600);
+  const referenceImage = String(body?.reference_image ?? "").trim();
   const modelId = String(body?.model_id ?? "nano-banana").trim();
   const aspectKey = String(body?.aspect_ratio ?? "1:1").trim();
   const idempotencyKey = String(body?.idempotency_key ?? "").trim().slice(0, 64);
 
   if (!prompt || prompt.length > 2000) {
     return json({ ok: false, code: "E_PROMPT", message: "提示词不能为空且不能超过 2000 字符" }, 400);
+  }
+  if (referenceImage && (!referenceImage.startsWith("data:image/") || referenceImage.length > 6 * 1024 * 1024)) {
+    return json({ ok: false, code: "E_REF_IMAGE", message: "参考图须为 4MB 以内的 PNG/JPEG/WebP 图片" }, 400);
   }
   const model = MODEL_BY_ID.get(modelId);
   if (!model) {
@@ -96,17 +255,24 @@ async function handleGenerate(request, env) {
     }
   }
 
-  const completedCount = await countCompletedJobs(env, user.id);
+  const ts = nowSec();
+  const [completedCount, membership, usage] = await Promise.all([
+    countCompletedJobs(env, user.id),
+    resolveAiMembership(env, user.id, ts),
+    readDailyAiUsage(env, user.id),
+  ]);
   const hasLiveBackend = Boolean(env.IMAGE_API_KEY || env.AI);
-  const isFreeTrial = Boolean(env.DB && hasLiveBackend && completedCount < FREE_TRIAL_LIMIT);
-  const effectivePointsCost = isFreeTrial ? 0 : model.points_cost;
+  const memberFreeAvailable = hasLiveBackend && membership.image_free_daily > usage.image_free_calls;
+  const isFreeTrial = Boolean(!memberFreeAvailable && env.DB && hasLiveBackend && completedCount < FREE_TRIAL_LIMIT);
+  const discountedCost = Math.max(1, Math.round(model.points_cost * membership.image_discount));
+  const effectivePointsCost = memberFreeAvailable || isFreeTrial ? 0 : discountedCost;
 
   if (hasLiveBackend && env.DB && effectivePointsCost > 0 && user.points < effectivePointsCost) {
     return json(
       {
         ok: false,
         code: "E_POINTS",
-        message: `积分不足（需要 ${effectivePointsCost} 积分，当前 ${user.points} 积分），请先前往 Lilyco 钱包充值（微信/支付宝秒到，低至 ¥1/张）`,
+        message: `积分不足（需要 ${effectivePointsCost} 积分，当前 ${user.points} 积分），可前往充值积分或开通 AI 会员享每日免费生图与最高 5 折积分`,
       },
       402,
     );
@@ -116,6 +282,7 @@ async function handleGenerate(request, env) {
     model,
     prompt,
     negativePrompt,
+    referenceImage,
     aspect: { key: aspectKey, ...aspectCfg },
     env,
   });
@@ -191,6 +358,9 @@ async function handleGenerate(request, env) {
       );
     }
     for (const stmt of stmts) await stmt.run();
+    if (memberFreeAvailable && result.mode === "live") {
+      await incrementDailyAiUsage(env, user.id, "image_free_calls", createdAt);
+    }
   }
 
   return json(
@@ -198,6 +368,7 @@ async function handleGenerate(request, env) {
       ok: true,
       job,
       free_trial: isFreeTrial,
+      member_free: memberFreeAvailable,
       free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - (completedCount + 1)),
     },
     201,
@@ -251,6 +422,27 @@ async function handleFile(env, encodedKey) {
   });
 }
 
+async function handleMe(request, env) {
+  const user = await resolveUser(request, env);
+  if (!user) {
+    return json({ ok: false, user: null, points: 0, free_trials_remaining: FREE_TRIAL_LIMIT }, 401);
+  }
+  const ts = nowSec();
+  const [completedCount, membership, usage] = await Promise.all([
+    countCompletedJobs(env, user.id),
+    resolveAiMembership(env, user.id, ts),
+    readDailyAiUsage(env, user.id),
+  ]);
+  return json({
+    ok: true,
+    user: { id: user.id, username: user.username, email: user.email },
+    points: user.points,
+    free_trial_limit: FREE_TRIAL_LIMIT,
+    free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - completedCount),
+    ai_membership: buildQuotaSummary(membership, usage),
+  });
+}
+
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
   const { pathname } = url;
@@ -280,22 +472,54 @@ export async function handleRequest(request, env = {}) {
       service: "lilyco-ai-image",
       upstream_configured: Boolean(env.IMAGE_API_KEY),
       workers_ai_configured: Boolean(env.AI),
-      llm_assist_configured: Boolean(env.LLM_API_KEY || env.AI),
+      llm_assist_configured: Boolean(env.LLM_API_KEY || env.IMAGE_API_KEY || env.AI),
+      chat_models: CHAT_MODELS.map((m) => m.id),
+      tts_enabled: Boolean(env.IMAGE_API_KEY),
+      img2img_enabled: Boolean(env.IMAGE_API_KEY),
       models_count: MODELS.length,
     });
   }
 
-  if (pathname === "/api/v1/image/me" && request.method === "GET") {
-    const user = await resolveUser(request, env);
-    if (!user) return json({ ok: false, user: null, points: 0, free_trials_remaining: FREE_TRIAL_LIMIT }, 401);
-    const completedCount = await countCompletedJobs(env, user.id);
+  if ((pathname === "/api/v1/image/me" || pathname === "/api/v1/ai/me") && request.method === "GET") {
+    return handleMe(request, env);
+  }
+
+  if (pathname === "/api/v1/ai/models" && request.method === "GET") {
     return json({
       ok: true,
-      user: { id: user.id, username: user.username, email: user.email },
-      points: user.points,
-      free_trial_limit: FREE_TRIAL_LIMIT,
-      free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - completedCount),
+      chat_models: CHAT_MODELS,
+      image_models: MODELS,
+      tiers: AI_TIERS,
+      tts_voices: [
+        { id: "alloy", label: "中文女声 · 温柔自然 (WaveNet-A)" },
+        { id: "nova", label: "中文女声 · 知性播报 (WaveNet-D)" },
+        { id: "onyx", label: "中文男声 · 沉稳磁性 (WaveNet-B)" },
+        { id: "echo", label: "中文男声 · 清晰朗读 (WaveNet-C)" },
+        { id: "shimmer", label: "English Female (WaveNet-F)" },
+      ],
     });
+  }
+
+  if (pathname === "/api/v1/ai/chat" && request.method === "POST") {
+    try {
+      return await handleAiChat(request, env);
+    } catch (err) {
+      return json(
+        { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "AI 对话失败，请稍后重试" },
+        502,
+      );
+    }
+  }
+
+  if (pathname === "/api/v1/ai/tts" && request.method === "POST") {
+    try {
+      return await handleAiTts(request, env);
+    } catch (err) {
+      return json(
+        { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "语音合成失败，请稍后重试" },
+        502,
+      );
+    }
   }
 
   if (pathname === "/api/v1/image/auth/login" && request.method === "POST") {

@@ -302,3 +302,137 @@ test("New users get 2 free live trials, then 3rd render requires points (402)", 
     globalThis.fetch = origFetch;
   }
 });
+
+test("AI Pro membership grants daily free images, Pro chat access, and Cloud TTS", async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const usageMap = new Map();
+  const mockDb = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async all() {
+              if (sql.includes("FROM ecosystem_orders")) {
+                return {
+                  results: [{ sku: "ai_pro_1m", tier: "pro", duration_days: 30, created_at: nowSec - 60 }],
+                };
+              }
+              return { results: [] };
+            },
+            async first() {
+              if (sql.includes("FROM ai_usage_daily")) {
+                return usageMap.get(`${args[0]}:${args[1]}`) ?? null;
+              }
+              if (sql.includes("COUNT(*) AS cnt FROM image_jobs")) {
+                return { cnt: 99 };
+              }
+              return null;
+            },
+            async run() {
+              if (sql.includes("INSERT INTO ai_usage_daily")) {
+                const k = `${args[0]}:${args[1]}`;
+                const prev = usageMap.get(k) || { flash_calls: 0, pro_calls: 0, image_free_calls: 0, tts_calls: 0 };
+                usageMap.set(k, {
+                  flash_calls: prev.flash_calls + args[2],
+                  pro_calls: prev.pro_calls + args[3],
+                  image_free_calls: prev.image_free_calls + args[4],
+                  tts_calls: prev.tts_calls + args[5],
+                });
+              }
+              return { meta: { changes: 1 } };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          model: "gemini-3.1-pro-preview",
+          choices: [{ message: { role: "assistant", content: "PRO_OK" } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/audio/speech")) {
+      return new Response(new Uint8Array([0x49, 0x44, 0x33]), {
+        status: 200,
+        headers: { "Content-Type": "audio/mpeg" },
+      });
+    }
+    if (u.includes("/images/generations")) {
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "iVBORw0KGgo=", content_type: "image/png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 77, username: "prouser", email: "p@b.c", points: 0 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    const env = {
+      DB: mockDb,
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "test-secret",
+    };
+
+    const meRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/me", { headers: { Authorization: "Bearer tok" } }),
+      env,
+    );
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.ai_membership.tier, "pro");
+    assert.equal(meJson.ai_membership.daily_limits.image_free, 10);
+    assert.equal(meJson.ai_membership.daily_limits.pro, 50);
+
+    const chatRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ model: "gemini-3.1-pro-preview", messages: [{ role: "user", content: "hi" }] }),
+      }),
+      env,
+    );
+    assert.equal(chatRes.status, 200);
+    const chatJson = await chatRes.json();
+    assert.equal(chatJson.reply, "PRO_OK");
+    assert.equal(chatJson.ai_membership.daily_used.pro, 1);
+
+    const ttsRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ text: "你好 Lilyco", voice: "alloy" }),
+      }),
+      env,
+    );
+    assert.equal(ttsRes.status, 200);
+    assert.equal(ttsRes.headers.get("Content-Type"), "audio/mpeg");
+
+    // Member free daily image works even with 0 points and 99 prior completed jobs!
+    const imgRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ prompt: "mountain sunset", model_id: "nano-banana", aspect_ratio: "16:9" }),
+      }),
+      env,
+    );
+    assert.equal(imgRes.status, 201);
+    const imgJson = await imgRes.json();
+    assert.equal(imgJson.member_free, true);
+    assert.equal(imgJson.job.points_cost, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

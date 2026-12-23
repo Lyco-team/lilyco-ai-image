@@ -33,9 +33,28 @@ export function openapiDocument(origin = "https://draw.lilyco42.top") {
           properties: {
             prompt: { type: "string", minLength: 1, maxLength: 2000 },
             negative_prompt: { type: "string", maxLength: 600 },
+            reference_image: { type: "string", description: "Optional base64 data:image/* URL for native Img2Img editing" },
             model_id: { type: "string", enum: modelIds, default: "nano-banana" },
             aspect_ratio: { type: "string", enum: aspectKeys, default: "1:1" },
             idempotency_key: { type: "string", maxLength: 64 },
+          },
+        },
+        ChatRequest: {
+          type: "object",
+          required: ["messages"],
+          properties: {
+            model: { type: "string", enum: ["gemini-3-flash-preview", "gemini-3.1-pro-preview"], default: "gemini-3-flash-preview" },
+            messages: { type: "array", items: { type: "object" } },
+            stream: { type: "boolean", default: false },
+          },
+        },
+        TtsRequest: {
+          type: "object",
+          required: ["text"],
+          properties: {
+            text: { type: "string", minLength: 1, maxLength: 2000 },
+            voice: { type: "string", enum: ["alloy", "nova", "onyx", "echo", "shimmer"], default: "alloy" },
+            speed: { type: "number", minimum: 0.5, maximum: 2.0, default: 1.0 },
           },
         },
         AssistRequest: {
@@ -80,6 +99,38 @@ export function openapiDocument(origin = "https://draw.lilyco42.top") {
             "200": { description: "Authenticated profile and points" },
             "401": { description: "Authentication required" },
           },
+        },
+      },
+      "/api/v1/ai/me": {
+        get: {
+          operationId: "getAiMembership",
+          summary: "Get authenticated AI membership tier, daily remaining quotas, and points balance",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          responses: { "200": { description: "AI membership & quota summary" }, "401": { description: "Authentication required" } },
+        },
+      },
+      "/api/v1/ai/chat": {
+        post: {
+          operationId: "aiChat",
+          summary: "Chat with Google Vertex AI Gemini 3 Flash or Gemini 3.1 Pro (member quota enforced)",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ChatRequest" } } },
+          },
+          responses: { "200": { description: "Chat reply or SSE stream" }, "402": { description: "Daily quota exhausted" } },
+        },
+      },
+      "/api/v1/ai/tts": {
+        post: {
+          operationId: "aiTts",
+          summary: "Synthesize MP3 speech using Google Cloud WaveNet TTS",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/TtsRequest" } } },
+          },
+          responses: { "200": { description: "audio/mpeg binary stream" }, "402": { description: "Daily quota exhausted" } },
         },
       },
       "/api/v1/image/auth/login": {

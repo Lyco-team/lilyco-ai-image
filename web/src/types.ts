@@ -59,6 +59,25 @@ export interface CatalogResponse {
   templates: InspirationTemplate[];
 }
 
+export interface AiMembershipSummary {
+  tier: "free" | "go" | "pro" | "max" | string;
+  label: string;
+  label_en: string;
+  active: boolean;
+  expire_at: number;
+  image_discount: number;
+  tts_max_chars: number;
+  daily_limits: { flash: number; pro: number; image_free: number; tts: number };
+  daily_used: { flash: number; pro: number; image_free: number; tts: number };
+  daily_remaining: { flash: number; pro: number; image_free: number; tts: number };
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  model?: string;
+}
+
 export interface AccountProfile {
   user: {
     id: number;
@@ -68,4 +87,5 @@ export interface AccountProfile {
   points: number;
   free_trial_limit?: number;
   free_trials_remaining?: number;
+  ai_membership?: AiMembershipSummary;
 }

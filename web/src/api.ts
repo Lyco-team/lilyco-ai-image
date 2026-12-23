@@ -1,4 +1,11 @@
-import type { AccountProfile, AssistResult, CatalogResponse, ImageJob } from "./types";
+import type {
+  AccountProfile,
+  AiMembershipSummary,
+  AssistResult,
+  CatalogResponse,
+  ChatMessage,
+  ImageJob,
+} from "./types";
 
 const FALLBACK_CATALOG: CatalogResponse = {
   models: [
@@ -167,6 +174,7 @@ export const imageApi = {
         points?: number;
         free_trial_limit?: number;
         free_trials_remaining?: number;
+        ai_membership?: AiMembershipSummary;
       };
       if (!data.ok || !data.user) return null;
       return {
@@ -174,6 +182,7 @@ export const imageApi = {
         points: Number(data.points ?? 0),
         free_trial_limit: Number(data.free_trial_limit ?? 2),
         free_trials_remaining: Number(data.free_trials_remaining ?? 0),
+        ai_membership: data.ai_membership,
       };
     } catch {
       return null;
@@ -245,6 +254,7 @@ export const imageApi = {
   async generate(body: {
     prompt: string;
     negative_prompt: string;
+    reference_image?: string;
     model_id: string;
     aspect_ratio: string;
     idempotency_key: string;
@@ -260,6 +270,43 @@ export const imageApi = {
       throw new Error(data.message ?? `生成失败（HTTP ${resp.status}）`);
     }
     return data.job;
+  },
+
+  async chat(
+    model: string,
+    messages: ChatMessage[],
+  ): Promise<{ reply: string; model: string; ai_membership?: AiMembershipSummary }> {
+    const resp = await fetch("/api/v1/ai/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ model, messages, stream: false }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      reply?: string;
+      model?: string;
+      message?: string;
+      ai_membership?: AiMembershipSummary;
+    };
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? `AI 对话失败（HTTP ${resp.status}）`);
+    }
+    return { reply: data.reply ?? "", model: data.model ?? model, ai_membership: data.ai_membership };
+  },
+
+  async tts(text: string, voice = "alloy"): Promise<Blob> {
+    const resp = await fetch("/api/v1/ai/tts", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ text, voice }),
+    });
+    if (!resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { message?: string };
+      throw new Error(data.message ?? `语音合成失败（HTTP ${resp.status}）`);
+    }
+    return resp.blob();
   },
 
   async listJobs(): Promise<ImageJob[]> {
