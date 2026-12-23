@@ -1,6 +1,21 @@
-import { extractSessionToken, resolveUser } from "./auth.mjs";
-import { ASPECT_RATIOS, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
+import { extractSessionToken, handleSyncWebhook, resolveUser } from "./auth.mjs";
+import { ASPECT_RATIOS, FREE_TRIAL_LIMIT, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
+import { llmsTxt, openapiDocument } from "./openapi.mjs";
 import { expandPromptWithAssist, generateImageUpstream } from "./upstream.mjs";
+
+async function countCompletedJobs(env, userId) {
+  if (!env.DB) return 0;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM image_jobs WHERE user_id = ?1 AND status = 'completed'",
+    )
+      .bind(userId)
+      .first();
+    return Math.max(0, Number(row?.cnt ?? 0));
+  } catch {
+    return 0;
+  }
+}
 
 function json(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -81,9 +96,18 @@ async function handleGenerate(request, env) {
     }
   }
 
-  if ((env.IMAGE_API_KEY || env.AI) && env.DB && user.points < model.points_cost) {
+  const completedCount = await countCompletedJobs(env, user.id);
+  const hasLiveBackend = Boolean(env.IMAGE_API_KEY || env.AI);
+  const isFreeTrial = Boolean(env.DB && hasLiveBackend && completedCount < FREE_TRIAL_LIMIT);
+  const effectivePointsCost = isFreeTrial ? 0 : model.points_cost;
+
+  if (hasLiveBackend && env.DB && effectivePointsCost > 0 && user.points < effectivePointsCost) {
     return json(
-      { ok: false, code: "E_POINTS", message: `积分不足（需要 ${model.points_cost} 积分，当前 ${user.points} 积分），请先前往 Lilyco 钱包充值` },
+      {
+        ok: false,
+        code: "E_POINTS",
+        message: `积分不足（需要 ${effectivePointsCost} 积分，当前 ${user.points} 积分），请先前往 Lilyco 钱包充值（微信/支付宝秒到，低至 ¥1/张）`,
+      },
       402,
     );
   }
@@ -91,6 +115,7 @@ async function handleGenerate(request, env) {
   const result = await generateImageUpstream({
     model,
     prompt,
+    negativePrompt,
     aspect: { key: aspectKey, ...aspectCfg },
     env,
   });
@@ -123,7 +148,7 @@ async function handleGenerate(request, env) {
     prompt,
     negative_prompt: negativePrompt,
     aspect_ratio: aspectKey,
-    points_cost: result.mode === "live" ? model.points_cost : 0,
+    points_cost: result.mode === "live" ? effectivePointsCost : 0,
     status: "completed",
     mode: result.mode,
     image_url: imageUrl,
@@ -168,7 +193,15 @@ async function handleGenerate(request, env) {
     for (const stmt of stmts) await stmt.run();
   }
 
-  return json({ ok: true, job }, 201);
+  return json(
+    {
+      ok: true,
+      job,
+      free_trial: isFreeTrial,
+      free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - (completedCount + 1)),
+    },
+    201,
+  );
 }
 
 async function handleListJobs(request, env) {
@@ -222,6 +255,25 @@ export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
   const { pathname } = url;
 
+  if (pathname === "/auth/sso/sync" && request.method === "POST") {
+    return handleSyncWebhook(request, env);
+  }
+
+  if (pathname === "/openapi.json" && request.method === "GET") {
+    return json(openapiDocument(url.origin), 200, { "Cache-Control": "public, max-age=300" });
+  }
+
+  if (pathname === "/llms.txt" && request.method === "GET") {
+    return new Response(llmsTxt(url.origin), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   if (pathname === "/api/v1/health" && request.method === "GET") {
     return json({
       ok: true,
@@ -235,8 +287,15 @@ export async function handleRequest(request, env = {}) {
 
   if (pathname === "/api/v1/image/me" && request.method === "GET") {
     const user = await resolveUser(request, env);
-    if (!user) return json({ ok: false, user: null, points: 0 }, 401);
-    return json({ ok: true, user: { id: user.id, username: user.username, email: user.email }, points: user.points });
+    if (!user) return json({ ok: false, user: null, points: 0, free_trials_remaining: FREE_TRIAL_LIMIT }, 401);
+    const completedCount = await countCompletedJobs(env, user.id);
+    return json({
+      ok: true,
+      user: { id: user.id, username: user.username, email: user.email },
+      points: user.points,
+      free_trial_limit: FREE_TRIAL_LIMIT,
+      free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - completedCount),
+    });
   }
 
   if (pathname === "/api/v1/image/auth/login" && request.method === "POST") {
@@ -247,13 +306,18 @@ export async function handleRequest(request, env = {}) {
       body: JSON.stringify({ account: body?.account ?? "", password: body?.password ?? "" }),
     });
     const text = await resp.text();
-    const setCookie = resp.headers.get("Set-Cookie");
-    const headers = {
+    const outHeaders = new Headers({
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "private, no-store",
-      ...(setCookie ? { "Set-Cookie": setCookie } : {}),
-    };
-    return new Response(text, { status: resp.status, headers });
+    });
+    const cookies =
+      typeof resp.headers.getSetCookie === "function"
+        ? resp.headers.getSetCookie()
+        : resp.headers.get("Set-Cookie")
+          ? [resp.headers.get("Set-Cookie")]
+          : [];
+    for (const c of cookies) outHeaders.append("Set-Cookie", c);
+    return new Response(text, { status: resp.status, headers: outHeaders });
   }
 
   if (pathname === "/api/v1/image/auth/logout" && request.method === "POST") {
@@ -264,9 +328,17 @@ export async function handleRequest(request, env = {}) {
         headers: { Authorization: `Bearer ${tok}` },
       }).catch(() => {});
     }
-    return json({ ok: true }, 200, {
-      "Set-Cookie": "lilyco_session=; Domain=.lilyco42.top; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+    const outHeaders = new Headers({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     });
+    outHeaders.append("Set-Cookie", "lilyco_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+    outHeaders.append(
+      "Set-Cookie",
+      "lilyco_session=; Domain=.lilyco42.top; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+    );
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: outHeaders });
   }
 
   if (pathname === "/api/v1/image/models" && request.method === "GET") {

@@ -66,4 +66,6 @@ export interface AccountProfile {
     email: string;
   };
   points: number;
+  free_trial_limit?: number;
+  free_trials_remaining?: number;
 }

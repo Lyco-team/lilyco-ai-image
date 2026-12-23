@@ -10,11 +10,12 @@
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/auth/*", "/openapi.json", "/llms.txt"],
     "not_found_handling": "single-page-application"
   },
   "vars": {
     "ACCOUNT_API_BASE": "https://lilyco42.top",
-    "IMAGE_API_BASE": "https://api.openai.com/v1"
+    "IMAGE_API_BASE": "https://lilyco-vertex-relay-r45ccy5xzq-uc.a.run.app/v1"
   },
   "d1_databases": [
     {

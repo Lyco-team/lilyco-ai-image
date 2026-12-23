@@ -11,6 +11,10 @@ function createMockDb() {
         bind(...args) {
           return {
             async first() {
+              if (sql.includes("COUNT(*) AS cnt FROM image_jobs")) {
+                const cnt = rows.filter((r) => r.user_id === args[0] && r.status === "completed").length;
+                return { cnt };
+              }
               if (sql.includes("idempotency_key")) {
                 return rows.find((r) => r.user_id === args[0] && r.idempotency_key === args[1]) ?? null;
               }
@@ -146,6 +150,154 @@ test("POST /api/v1/image/generate enforces auth, idempotency, preview mode, and 
     );
     assert.equal(del.status, 200);
     assert.equal(db.rows.length, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("openapi.json and llms.txt expose machine-readable AI/CLI contract", async () => {
+  const specRes = await handleRequest(new Request("https://draw.lilyco42.top/openapi.json"), {});
+  assert.equal(specRes.status, 200);
+  const spec = await specRes.json();
+  assert.equal(spec.openapi, "3.1.0");
+  assert.ok(spec.paths["/api/v1/image/generate"]);
+  assert.ok(spec.paths["/api/v1/image/models"]);
+
+  const llmsRes = await handleRequest(new Request("https://draw.lilyco42.top/llms.txt"), {});
+  assert.equal(llmsRes.status, 200);
+  const text = await llmsRes.text();
+  assert.match(text, /https:\/\/draw\.lilyco42\.top\/openapi\.json/);
+  assert.match(text, /lilyco_session/);
+});
+
+test("POST /auth/sso/sync verifies HMAC-SHA256, updates profile projection, and revokes ls2.* immediately", async () => {
+  const { createHmac } = await import("node:crypto");
+  const { resetSyncStateForTests } = await import("../src/auth.mjs");
+  resetSyncStateForTests();
+
+  const webhookSecret = "draw-sync-webhook-secret-0123456789abcdef";
+  const now = Math.floor(Date.now() / 1000);
+  const ls2Body = Buffer.from(JSON.stringify({ uid: 88, u: "oldname", iat: now, exp: now + 3600 })).toString("base64url");
+  const ls2Token = `ls2.${ls2Body}.dummySig`;
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ ok: true, user: { id: 88, username: "oldname", email: "old@lilyco42.top", points: 50 } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  try {
+    const env = { RAPID_SYNC_WEBHOOK_SECRET: webhookSecret, ACCOUNT_API_BASE: "https://lilyco42.top" };
+
+    // Unsigned webhook rejected with 401.
+    const badRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/auth/sso/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Rapid-Signature": "sha256=deadbeef" },
+        body: JSON.stringify({ event: "account.updated", subject: "88", username: "newname" }),
+      }),
+      env,
+    );
+    assert.equal(badRes.status, 401);
+
+    // Signed account.updated updates projected username immediately.
+    const updBody = JSON.stringify({ event: "account.updated", subject: "88", username: "newname" });
+    const updSig = "sha256=" + createHmac("sha256", webhookSecret).update(updBody).digest("hex");
+    const updRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/auth/sso/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Rapid-Signature": updSig },
+        body: updBody,
+      }),
+      env,
+    );
+    assert.equal(updRes.status, 204);
+
+    const meRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/me", {
+        headers: { Cookie: `lilyco_session=stale; lilyco_session=${ls2Token}` },
+      }),
+      env,
+    );
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.user.username, "newname");
+
+    // Signed account.revoked immediately rejects the ls2.* token.
+    const revBody = JSON.stringify({ event: "account.revoked", subject: "88", revoked_before: now });
+    const revSig = "sha256=" + createHmac("sha256", webhookSecret).update(revBody).digest("hex");
+    const revRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/auth/sso/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Rapid-Signature": revSig },
+        body: revBody,
+      }),
+      env,
+    );
+    assert.equal(revRes.status, 204);
+
+    const revokedMe = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/me", {
+        headers: { Cookie: `lilyco_session=${ls2Token}` },
+      }),
+      env,
+    );
+    assert.equal(revokedMe.status, 401);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetSyncStateForTests();
+  }
+});
+
+test("New users get 2 free live trials, then 3rd render requires points (402)", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/images/generations")) {
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "iVBORw0KGgo=", content_type: "image/png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 99, username: "newbie", email: "n@b.c", points: 0 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+  try {
+    const db = createMockDb();
+    const env = {
+      DB: db,
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "test-secret",
+    };
+    const mkReq = (key) =>
+      new Request("https://draw.lilyco42.top/api/v1/image/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ prompt: "cyber cat", model_id: "nano-banana", aspect_ratio: "3:4", idempotency_key: key }),
+      });
+
+    const r1 = await handleRequest(mkReq("trial-1"), env);
+    assert.equal(r1.status, 201);
+    const d1 = await r1.json();
+    assert.equal(d1.free_trial, true);
+    assert.equal(d1.free_trials_remaining, 1);
+    assert.equal(d1.job.points_cost, 0);
+
+    const r2 = await handleRequest(mkReq("trial-2"), env);
+    assert.equal(r2.status, 201);
+    const d2 = await r2.json();
+    assert.equal(d2.free_trial, true);
+    assert.equal(d2.free_trials_remaining, 0);
+    assert.equal(d2.job.points_cost, 0);
+
+    const r3 = await handleRequest(mkReq("trial-3"), env);
+    assert.equal(r3.status, 402);
+    const d3 = await r3.json();
+    assert.equal(d3.code, "E_POINTS");
   } finally {
     globalThis.fetch = origFetch;
   }

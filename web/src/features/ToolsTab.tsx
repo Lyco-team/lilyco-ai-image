@@ -75,20 +75,22 @@ export function ToolsTab() {
     <div className="mx-auto max-w-3xl space-y-5">
       <Card className="space-y-4 p-4 sm:p-6">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-accent)]">
             <Sliders className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-white">浏览器本地图片压缩与格式转换</h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+              浏览器本地图片压缩与格式转换
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
               100% 本地 Canvas 处理，图片不上传服务器、不耗积分，支持 WebP / JPEG / PNG 极速互转。
             </p>
           </div>
         </div>
 
-        <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-black/25 p-5 text-center transition hover:border-emerald-400/50">
-          <Upload className="h-5 w-5 text-emerald-300" />
-          <span className="text-sm font-medium text-slate-200">
+        <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-5 text-center transition hover:border-[var(--lyco-sys-accent)]">
+          <Upload className="h-5 w-5 text-[var(--lyco-sys-accent)]" />
+          <span className="text-sm font-medium text-[var(--lyco-sys-on-surface)]">
             {srcName ? `${srcName}（${formatKb(srcSize)}）` : "点击选择图片（PNG / JPG / WebP）"}
           </span>
           <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
@@ -96,14 +98,14 @@ export function ToolsTab() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="tool-format" className="block text-xs text-slate-400">
+            <label htmlFor="tool-format" className="block text-xs text-[var(--lyco-sys-on-surface-variant)]">
               输出格式
             </label>
             <select
               id="tool-format"
               value={format}
               onChange={(e) => setFormat(e.target.value as OutputFormat)}
-              className="min-h-11 w-full rounded-xl border border-white/15 bg-black/35 px-3 text-base text-white sm:text-sm"
+              className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] sm:text-sm"
             >
               <option value="image/webp">WebP（体积最小）</option>
               <option value="image/jpeg">JPEG（通用摄影）</option>
@@ -112,7 +114,7 @@ export function ToolsTab() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="tool-quality" className="block text-xs text-slate-400">
+            <label htmlFor="tool-quality" className="block text-xs text-[var(--lyco-sys-on-surface-variant)]">
               画质等级：{quality}%
             </label>
             <input
@@ -122,13 +124,13 @@ export function ToolsTab() {
               max={100}
               value={quality}
               onChange={(e) => setQuality(Number(e.target.value))}
-              className="h-11 w-full accent-emerald-400"
+              className="h-11 w-full accent-[var(--lyco-sys-accent)]"
             />
           </div>
         </div>
 
         {error && (
-          <p role="alert" className="text-sm text-amber-300">
+          <p role="alert" className="rounded-xl bg-[var(--lyco-sys-error-bg)] px-3 py-2 text-sm text-[var(--lyco-sys-error-fg)]">
             {error}
           </p>
         )}
@@ -145,7 +147,7 @@ export function ToolsTab() {
               <a
                 href={outUrl}
                 download={`lilyco-compressed.${ext}`}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-4 text-sm font-medium text-white hover:bg-white/[0.15]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-4 text-sm font-medium text-[var(--lyco-sys-on-surface)] hover:bg-[var(--lyco-sys-surface-container-high)]"
               >
                 <Download className="h-4 w-4" />
                 下载 .{ext}

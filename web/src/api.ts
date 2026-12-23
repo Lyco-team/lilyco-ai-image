@@ -6,59 +6,59 @@ const FALLBACK_CATALOG: CatalogResponse = {
       id: "nano-banana",
       name: "Nano Banana",
       provider: "gemini",
-      upstream_model: "gemini-2.5-flash-image-preview",
-      points_cost: 20,
-      allow_bonus_points: false,
-      badge: "推荐",
-      tagline: "高速多模态生图与改图，光影自然、角色一致性极佳",
+      upstream_model: "gemini-2.5-flash-image",
+      points_cost: 10,
+      allow_bonus_points: true,
+      badge: "Google 正版 · ¥1/张",
+      tagline: "Google Vertex AI Gemini 2.5 Flash Image 原生直出，光影自然、角色与文字一致性极佳",
       supports_img2img: true,
       max_batch: 4,
     },
     {
       id: "seedream-5-flash",
       name: "Seedream 5 Flash",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "seedream-5-flash",
-      points_cost: 15,
-      allow_bonus_points: false,
-      badge: "中文优先",
-      tagline: "中文提示词原生理解，出图快、构图稳定",
+      points_cost: 10,
+      allow_bonus_points: true,
+      badge: "中文美学 · ¥1/张",
+      tagline: "中文提示词原生理解，插画与商业质感兼备、构图稳定",
       supports_img2img: true,
       max_batch: 4,
     },
     {
       id: "flux-pro",
       name: "Flux 1.1 Pro",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "flux-1.1-pro",
-      points_cost: 30,
+      points_cost: 15,
       allow_bonus_points: false,
       badge: "写实旗舰",
-      tagline: "电影级摄影质感与精细细节，适合海报与写实人像",
+      tagline: "哈苏中画幅级商业摄影质感与精细细节，适合海报与写实人像",
       supports_img2img: false,
       max_batch: 2,
     },
     {
       id: "gpt-image-1",
       name: "GPT Image 1",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "gpt-image-1",
-      points_cost: 40,
+      points_cost: 20,
       allow_bonus_points: false,
       badge: "精准文字",
-      tagline: "强指令遵循与画面内中英文排版能力",
+      tagline: "强指令遵循与画面内中英文海报排版能力",
       supports_img2img: true,
       max_batch: 2,
     },
     {
       id: "anima-local",
       name: "Anima 二次元",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "anima-v2",
       points_cost: 5,
       allow_bonus_points: true,
-      badge: "可用赠点",
-      tagline: "低门槛二次元插画模型，优先消耗赠送积分",
+      badge: "¥0.5/张 · 超值",
+      tagline: "低门槛二次元插画模型，轻松批量出立绘与头像",
       supports_img2img: false,
       max_batch: 4,
     },
@@ -161,9 +161,20 @@ export const imageApi = {
         credentials: "include",
       });
       if (!resp.ok) return null;
-      const data = (await resp.json()) as { ok?: boolean; user?: AccountProfile["user"]; points?: number };
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        user?: AccountProfile["user"];
+        points?: number;
+        free_trial_limit?: number;
+        free_trials_remaining?: number;
+      };
       if (!data.ok || !data.user) return null;
-      return { user: data.user, points: Number(data.points ?? 0) };
+      return {
+        user: data.user,
+        points: Number(data.points ?? 0),
+        free_trial_limit: Number(data.free_trial_limit ?? 2),
+        free_trials_remaining: Number(data.free_trials_remaining ?? 0),
+      };
     } catch {
       return null;
     }

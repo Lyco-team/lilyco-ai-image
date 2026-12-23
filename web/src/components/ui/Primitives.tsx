@@ -9,7 +9,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`min-w-0 rounded-2xl border border-white/[0.08] bg-[#161922]/90 shadow-lg shadow-black/20 ${className}`}
+      className={`min-w-0 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] shadow-xs ${className}`}
     >
       {children}
     </section>
@@ -19,10 +19,14 @@ export function Card({
 type BadgeTone = "default" | "emerald" | "indigo" | "amber";
 
 const BADGE_TONES: Record<BadgeTone, string> = {
-  default: "border-white/10 bg-white/[0.06] text-slate-300",
-  emerald: "border-emerald-400/30 bg-emerald-500/15 text-emerald-300",
-  indigo: "border-indigo-400/30 bg-indigo-500/15 text-indigo-300",
-  amber: "border-amber-400/30 bg-amber-500/15 text-amber-300",
+  default:
+    "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)]",
+  emerald:
+    "border-transparent bg-[var(--lyco-sys-success-bg)] text-[var(--lyco-sys-success-fg)]",
+  indigo:
+    "border-transparent bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]",
+  amber:
+    "border-transparent bg-[var(--lyco-sys-warn-bg)] text-[var(--lyco-sys-warn-fg)]",
 };
 
 export function Badge({
@@ -47,10 +51,11 @@ type ButtonVariant = "primary" | "secondary" | "ghost";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-emerald-400 text-[#071c15] hover:bg-emerald-300 font-semibold shadow-sm shadow-emerald-500/20",
+    "bg-[var(--lyco-sys-primary)] text-[var(--lyco-sys-on-primary)] hover:opacity-90 font-semibold",
   secondary:
-    "border border-white/15 bg-white/[0.06] text-slate-100 hover:bg-white/[0.12] font-medium",
-  ghost: "text-slate-300 hover:bg-white/[0.08] hover:text-white font-medium",
+    "border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface)] hover:bg-[var(--lyco-sys-surface-container-high)] font-medium",
+  ghost:
+    "text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container)] hover:text-[var(--lyco-sys-on-surface)] font-medium",
 };
 
 export function Button({
@@ -62,7 +67,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`}
       {...rest}
     />
   );
