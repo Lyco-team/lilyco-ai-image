@@ -119,7 +119,7 @@ async function handleAiChat(request, env) {
         ok: false,
         code: "E_QUOTA",
         message: tip,
-        upgrade_url: "https://lilyco42.top/#/store",
+        upgrade_url: "https://lilyco42.top/#/memberships",
         ai_membership: buildQuotaSummary(membership, usage),
       },
       402,
@@ -183,7 +183,7 @@ async function handleAiTts(request, env) {
         ok: false,
         code: "E_TEXT_LIMIT",
         message: `当前档位单次最多合成 ${membership.tts_max_chars} 字（AI 会员支持最高 2000 字）`,
-        upgrade_url: "https://lilyco42.top/#/store",
+        upgrade_url: "https://lilyco42.top/#/memberships",
       },
       400,
     );
@@ -194,7 +194,7 @@ async function handleAiTts(request, env) {
         ok: false,
         code: "E_QUOTA",
         message: `今日 AI 语音合成额度已用完（${usage.tts_calls}/${membership.tts_daily}），开通 AI 会员可享最高 500 次/日免费 WaveNet 语音`,
-        upgrade_url: "https://lilyco42.top/#/store",
+        upgrade_url: "https://lilyco42.top/#/memberships",
       },
       402,
     );

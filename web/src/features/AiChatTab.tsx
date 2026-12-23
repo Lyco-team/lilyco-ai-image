@@ -98,7 +98,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
           )}
         </div>
         <a
-          href="https://lilyco42.top/#/store"
+          href="https://lilyco42.top/#/memberships"
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90"
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -188,7 +188,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
             >
               <span>{error}</span>
               <a
-                href="https://lilyco42.top/#/store"
+                href="https://lilyco42.top/#/memberships"
                 className="inline-flex min-h-9 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
               >
                 去升级 AI 会员 ↗
