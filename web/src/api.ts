@@ -1,4 +1,12 @@
-import type { AccountProfile, AssistResult, CatalogResponse, ImageJob } from "./types";
+import type {
+  AccountProfile,
+  AiApiKeyItem,
+  AiMembershipSummary,
+  AssistResult,
+  CatalogResponse,
+  ChatMessage,
+  ImageJob,
+} from "./types";
 
 const FALLBACK_CATALOG: CatalogResponse = {
   models: [
@@ -6,59 +14,59 @@ const FALLBACK_CATALOG: CatalogResponse = {
       id: "nano-banana",
       name: "Nano Banana",
       provider: "gemini",
-      upstream_model: "gemini-2.5-flash-image-preview",
-      points_cost: 20,
-      allow_bonus_points: false,
-      badge: "推荐",
-      tagline: "高速多模态生图与改图，光影自然、角色一致性极佳",
+      upstream_model: "gemini-2.5-flash-image",
+      points_cost: 10,
+      allow_bonus_points: true,
+      badge: "Google 正版 · ¥1/张",
+      tagline: "Google Vertex AI Gemini 2.5 Flash Image 原生直出，光影自然、角色与文字一致性极佳",
       supports_img2img: true,
       max_batch: 4,
     },
     {
       id: "seedream-5-flash",
       name: "Seedream 5 Flash",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "seedream-5-flash",
-      points_cost: 15,
-      allow_bonus_points: false,
-      badge: "中文优先",
-      tagline: "中文提示词原生理解，出图快、构图稳定",
+      points_cost: 10,
+      allow_bonus_points: true,
+      badge: "中文美学 · ¥1/张",
+      tagline: "中文提示词原生理解，插画与商业质感兼备、构图稳定",
       supports_img2img: true,
       max_batch: 4,
     },
     {
       id: "flux-pro",
       name: "Flux 1.1 Pro",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "flux-1.1-pro",
-      points_cost: 30,
+      points_cost: 15,
       allow_bonus_points: false,
       badge: "写实旗舰",
-      tagline: "电影级摄影质感与精细细节，适合海报与写实人像",
+      tagline: "哈苏中画幅级商业摄影质感与精细细节，适合海报与写实人像",
       supports_img2img: false,
       max_batch: 2,
     },
     {
       id: "gpt-image-1",
       name: "GPT Image 1",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "gpt-image-1",
-      points_cost: 40,
+      points_cost: 20,
       allow_bonus_points: false,
       badge: "精准文字",
-      tagline: "强指令遵循与画面内中英文排版能力",
+      tagline: "强指令遵循与画面内中英文海报排版能力",
       supports_img2img: true,
       max_batch: 2,
     },
     {
       id: "anima-local",
       name: "Anima 二次元",
-      provider: "openai-compat",
+      provider: "gemini",
       upstream_model: "anima-v2",
       points_cost: 5,
       allow_bonus_points: true,
-      badge: "可用赠点",
-      tagline: "低门槛二次元插画模型，优先消耗赠送积分",
+      badge: "¥0.5/张 · 超值",
+      tagline: "低门槛二次元插画模型，轻松批量出立绘与头像",
       supports_img2img: false,
       max_batch: 4,
     },
@@ -161,9 +169,22 @@ export const imageApi = {
         credentials: "include",
       });
       if (!resp.ok) return null;
-      const data = (await resp.json()) as { ok?: boolean; user?: AccountProfile["user"]; points?: number };
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        user?: AccountProfile["user"];
+        points?: number;
+        free_trial_limit?: number;
+        free_trials_remaining?: number;
+        ai_membership?: AiMembershipSummary;
+      };
       if (!data.ok || !data.user) return null;
-      return { user: data.user, points: Number(data.points ?? 0) };
+      return {
+        user: data.user,
+        points: Number(data.points ?? 0),
+        free_trial_limit: Number(data.free_trial_limit ?? 2),
+        free_trials_remaining: Number(data.free_trials_remaining ?? 0),
+        ai_membership: data.ai_membership,
+      };
     } catch {
       return null;
     }
@@ -234,6 +255,7 @@ export const imageApi = {
   async generate(body: {
     prompt: string;
     negative_prompt: string;
+    reference_image?: string;
     model_id: string;
     aspect_ratio: string;
     idempotency_key: string;
@@ -249,6 +271,80 @@ export const imageApi = {
       throw new Error(data.message ?? `生成失败（HTTP ${resp.status}）`);
     }
     return data.job;
+  },
+
+  async chat(
+    model: string,
+    messages: ChatMessage[],
+  ): Promise<{ reply: string; model: string; ai_membership?: AiMembershipSummary }> {
+    const resp = await fetch("/api/v1/ai/chat", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ model, messages, stream: false }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      reply?: string;
+      model?: string;
+      message?: string;
+      ai_membership?: AiMembershipSummary;
+    };
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? `AI 对话失败（HTTP ${resp.status}）`);
+    }
+    return { reply: data.reply ?? "", model: data.model ?? model, ai_membership: data.ai_membership };
+  },
+
+  async tts(text: string, voice = "alloy"): Promise<Blob> {
+    const resp = await fetch("/api/v1/ai/tts", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ text, voice }),
+    });
+    if (!resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { message?: string };
+      throw new Error(data.message ?? `语音合成失败（HTTP ${resp.status}）`);
+    }
+    return resp.blob();
+  },
+
+  async listApiKeys(): Promise<{ base_url: string; keys: AiApiKeyItem[] }> {
+    const resp = await fetch("/api/v1/ai/keys", {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!resp.ok) return { base_url: `${location.origin}/v1`, keys: [] };
+    const data = (await resp.json()) as { base_url?: string; keys?: AiApiKeyItem[] };
+    return { base_url: data.base_url || `${location.origin}/v1`, keys: Array.isArray(data.keys) ? data.keys : [] };
+  },
+
+  async createApiKey(label: string): Promise<{ api_key: string; id: string; label: string; key_prefix: string }> {
+    const resp = await fetch("/api/v1/ai/keys", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ label }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+      key?: { api_key: string; id: string; label: string; key_prefix: string };
+    };
+    if (!resp.ok || !data.ok || !data.key) {
+      throw new Error(data.message ?? "创建 API Key 失败");
+    }
+    return data.key;
+  },
+
+  async revokeApiKey(id: string): Promise<void> {
+    const resp = await fetch(`/api/v1/ai/keys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!resp.ok) throw new Error("吊销失败");
   },
 
   async listJobs(): Promise<ImageJob[]> {

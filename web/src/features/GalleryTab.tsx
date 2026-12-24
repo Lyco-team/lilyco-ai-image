@@ -35,11 +35,11 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
   if (jobs.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center gap-3 p-10 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-slate-400">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)]">
           <ImageOff className="h-6 w-6" />
         </div>
-        <h3 className="text-sm font-semibold text-white">暂无个人作品</h3>
-        <p className="max-w-sm text-xs text-slate-400">
+        <h3 className="text-sm font-semibold text-[var(--lyco-sys-on-surface)]">暂无个人作品</h3>
+        <p className="max-w-sm text-xs text-[var(--lyco-sys-on-surface-variant)]">
           在「绘图工作台」生成的图片会自动保存在这里，支持查看大图、复刻提示词与原图下载。
         </p>
       </Card>
@@ -54,7 +54,7 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
             <button
               type="button"
               onClick={() => setPreview(job)}
-              className="aspect-[4/3] w-full overflow-hidden bg-black/40 text-left"
+              className="aspect-[4/3] w-full overflow-hidden bg-[var(--lyco-sys-surface-control)] text-left"
             >
               <img
                 src={job.image_url}
@@ -69,7 +69,9 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
                   <Badge tone="default">{job.aspect_ratio}</Badge>
                   {job.mode === "preview" && <Badge tone="amber">预览</Badge>}
                 </div>
-                <p className="line-clamp-2 text-xs leading-relaxed text-slate-300">{job.prompt}</p>
+                <p className="line-clamp-2 text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+                  {job.prompt}
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -83,7 +85,7 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
                   type="button"
                   onClick={() => void copyPrompt(job)}
                   aria-label="复制提示词"
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
                 >
                   <Copy className="h-4 w-4" />
                 </button>
@@ -91,7 +93,7 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
                   href={job.image_url}
                   download={`${job.id}.png`}
                   aria-label="下载原图"
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
                 >
                   <Download className="h-4 w-4" />
                 </a>
@@ -99,12 +101,14 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
                   type="button"
                   onClick={() => onDelete(job.id)}
                   aria-label="删除作品"
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-rose-400/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full bg-[var(--lyco-sys-error-bg)] text-[var(--lyco-sys-error-fg)] hover:opacity-85"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
-              {copiedId === job.id && <span className="text-[11px] text-emerald-300">已复制提示词</span>}
+              {copiedId === job.id && (
+                <span className="text-[11px] text-[var(--lyco-sys-success-fg)]">已复制提示词</span>
+              )}
             </div>
           </Card>
         ))}
@@ -116,11 +120,11 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
           aria-modal="true"
           aria-label="作品大图预览"
           onClick={() => setPreview(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/15 bg-[#141720] p-4 sm:p-5"
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-4 shadow-2xl sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -131,7 +135,7 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
                 type="button"
                 onClick={() => setPreview(null)}
                 aria-label="关闭预览"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-slate-200 hover:bg-white/[0.15]"
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface)] hover:bg-[var(--lyco-sys-surface-container-high)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -139,9 +143,11 @@ export function GalleryTab({ jobs, onDelete, onReusePrompt }: GalleryTabProps) {
             <img
               src={preview.image_url}
               alt={preview.prompt}
-              className="max-h-[65vh] w-full rounded-xl bg-black/40 object-contain"
+              className="max-h-[65vh] w-full rounded-xl bg-[var(--lyco-sys-surface-control)] object-contain"
             />
-            <p className="mt-3 text-xs leading-relaxed text-slate-300">{preview.prompt}</p>
+            <p className="mt-3 text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              {preview.prompt}
+            </p>
           </div>
         </div>
       )}

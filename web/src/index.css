@@ -1,8 +1,86 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light dark;
+  --lyco-sys-surface: light-dark(#fcfcfc, #191919);
+  --lyco-sys-surface-container-low: light-dark(#f6f8fb, #1e1f20);
+  --lyco-sys-surface-container: light-dark(#f0f4f9, #242528);
+  --lyco-sys-surface-container-high: light-dark(#e8eef5, #2b2d31);
+  --lyco-sys-surface-card: light-dark(#ffffff, #1e1f20);
+  --lyco-sys-surface-control: light-dark(#f4f6f9, #141517);
+  --lyco-sys-on-surface: light-dark(#1c1b1b, #e5e2e1);
+  --lyco-sys-on-surface-variant: light-dark(#45474a, #b4b5ba);
+  --lyco-sys-primary: light-dark(#1c1b1b, #f3f2f0);
+  --lyco-sys-on-primary: light-dark(#ffffff, #141313);
+  --lyco-sys-accent: light-dark(#1157ce, #a1c9ff);
+  --lyco-sys-accent-container: light-dark(rgba(17, 87, 206, 0.1), rgba(161, 201, 255, 0.14));
+  --lyco-sys-on-accent-container: light-dark(#0d44a3, #c6dfff);
+  --lyco-sys-outline: light-dark(rgba(28, 28, 28, 0.18), rgba(255, 255, 255, 0.16));
+  --lyco-sys-outline-variant: light-dark(rgba(28, 28, 28, 0.1), rgba(255, 255, 255, 0.09));
+  --lyco-sys-success-bg: light-dark(rgba(18, 114, 88, 0.1), rgba(117, 214, 178, 0.14));
+  --lyco-sys-success-fg: light-dark(#0f6850, #75d6b2);
+  --lyco-sys-warn-bg: light-dark(rgba(180, 105, 14, 0.1), rgba(245, 194, 102, 0.14));
+  --lyco-sys-warn-fg: light-dark(#9a5508, #f5c266);
+  --lyco-sys-error-bg: light-dark(rgba(186, 26, 26, 0.1), rgba(255, 180, 171, 0.14));
+  --lyco-sys-error-fg: light-dark(#b3261e, #ffb4ab);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 @layer base {
   html,
   body {
     overflow-x: hidden;
+    background: var(--lyco-sys-surface);
+    color: var(--lyco-sys-on-surface);
+    font-family: "Google Sans Flex", "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    font-optical-sizing: auto;
+    overscroll-behavior-y: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--lyco-sys-accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  a,
+  input,
+  select {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  section,
+  button,
+  input,
+  textarea,
+  select {
+    border: 1px solid CanvasText !important;
   }
 }

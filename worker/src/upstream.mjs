@@ -1,4 +1,4 @@
-// Upstream AI image generation & prompt assistant adapters with safe preview fallback.
+// Upstream Vertex AI (Gemini 3 Flash/Pro, Gemini 2.5 Flash Image, Cloud TTS) & Cloudflare Workers AI adapters.
 
 const STYLE_KEYWORDS = [
   { match: /二次元|动漫|番剧|立绘|萌|少女|少年/, model: "anima-local", tags: "anime key visual, cel shading, crisp lineart, expressive eyes" },
@@ -8,23 +8,30 @@ const STYLE_KEYWORDS = [
   { match: /水彩|绘本|治愈|油画|国风|水墨/, model: "seedream-5-flash", tags: "painterly brushwork, rich atmospheric light, textured art paper" },
 ];
 
+export function resolveVertexRelayConfig(env) {
+  const apiKey = String(env?.LLM_API_KEY || env?.IMAGE_API_KEY || "").trim();
+  const base = String(env?.LLM_API_BASE || env?.IMAGE_API_BASE || "").trim().replace(/\/+$/, "");
+  return { apiKey, base };
+}
+
 export async function expandPromptWithAssist(idea, styleHint, env) {
   const trimmed = String(idea || "").trim();
   const hint = String(styleHint || "").trim();
   const combined = `${trimmed} ${hint}`.trim();
 
-  if (env.LLM_API_KEY) {
-    const base = String(env.LLM_API_BASE || env.IMAGE_API_BASE || "https://api.openai.com/v1").replace(/\/+$/, "");
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (apiKey && base) {
     try {
       const resp = await fetch(`${base}/chat/completions`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.LLM_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: env.LLM_MODEL || "gpt-4o-mini",
+          model: env.LLM_MODEL || "gemini-3-flash-preview",
           response_format: { type: "json_object" },
+          max_tokens: 600,
           messages: [
             {
               role: "system",
@@ -34,7 +41,7 @@ export async function expandPromptWithAssist(idea, styleHint, env) {
             { role: "user", content: combined },
           ],
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(18000),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -46,13 +53,13 @@ export async function expandPromptWithAssist(idea, styleHint, env) {
             negative_prompt: String(parsed.negative_prompt || "lowres, blurry, watermark, extra fingers").slice(0, 400),
             recommended_model: String(parsed.recommended_model || "nano-banana"),
             aspect_ratio: String(parsed.aspect_ratio || "3:4"),
-            summary: String(parsed.summary || "已根据你的描述优化画面构图与光影参数"),
-            source: "llm",
+            summary: String(parsed.summary || "已通过 Google Gemini 3 Flash 优化画面构图与光影参数"),
+            source: "gemini-3-flash",
           };
         }
       }
     } catch {
-      /* fall through to deterministic enhancer */
+      /* fall through to Workers AI / deterministic enhancer */
     }
   }
 
@@ -105,6 +112,109 @@ export async function expandPromptWithAssist(idea, styleHint, env) {
     summary: `已匹配「${matched.model}」与 ${aspect} 构图，自动补全光影、质感与负向排除词。`,
     source: "builtin",
   };
+}
+
+export async function chatCompletionUpstream({ model, messages, stream = false, maxTokens = 2048, env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (apiKey && base) {
+    const resp = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ model, messages, stream, max_tokens: maxTokens }),
+      signal: AbortSignal.timeout(85_000),
+    });
+    if (resp.ok) return resp;
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Vertex AI 对话返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 140)}` : ""}`);
+  }
+
+  if (env.AI && typeof env.AI.run === "function") {
+    const aiRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+      messages,
+      max_tokens: Math.min(1024, maxTokens),
+    });
+    const content = String(aiRes?.response ?? "");
+    return new Response(
+      JSON.stringify({
+        id: `chatcmpl-cf-${crypto.randomUUID().slice(0, 12)}`,
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: "workers-ai-fallback",
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } },
+    );
+  }
+
+  throw new Error("AI 对话上游尚未配置");
+}
+
+export async function synthesizeSpeechUpstream({ input, voice = "alloy", speed = 1.0, env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (!apiKey || !base) {
+    throw new Error("Cloud TTS 语音网关尚未配置");
+  }
+  const resp = await fetch(`${base}/audio/speech`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ input, voice, speed }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Cloud TTS 返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  return resp;
+}
+
+export async function embeddingsUpstream({ input, env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (!apiKey || !base) {
+    throw new Error("Vertex Embeddings 网关尚未配置");
+  }
+  const resp = await fetch(`${base}/embeddings`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ input }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Vertex Embeddings 返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  return resp;
+}
+
+export async function translateUpstream({ texts, target = "zh-CN", source = "", env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (!apiKey || !base) {
+    throw new Error("Cloud Translate 网关尚未配置");
+  }
+  const payload = { q: texts, target };
+  if (source) payload.source = source;
+  const resp = await fetch(`${base}/translate`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Cloud Translate 返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  return resp.json();
 }
 
 function escapeXml(str) {
@@ -164,26 +274,37 @@ const WORKERS_AI_MODEL_MAP = {
   "anima-local": "@cf/bytedance/stable-diffusion-xl-lightning",
 };
 
-export async function generateImageUpstream({ model, prompt, aspect, env }) {
+async function runWorkersAiFallback(model, prompt, aspect, env) {
+  const cfModel = WORKERS_AI_MODEL_MAP[model.id] || "@cf/black-forest-labs/flux-1-schnell";
+  const input = cfModel.includes("flux-1-schnell")
+    ? { prompt, steps: 4 }
+    : { prompt, width: Math.min(1024, aspect.width), height: Math.min(1024, aspect.height) };
+  const out = await env.AI.run(cfModel, input);
+  if (out && typeof out === "object" && typeof out.image === "string" && out.image.length > 0) {
+    return { mode: "live", b64_json: out.image, content_type: "image/jpeg" };
+  }
+  if (out instanceof ReadableStream) {
+    const buf = new Uint8Array(await new Response(out).arrayBuffer());
+    return { mode: "live", b64_json: bytesToBase64(buf), content_type: "image/png" };
+  }
+  if (out instanceof Uint8Array || out instanceof ArrayBuffer) {
+    const bytes = out instanceof Uint8Array ? out : new Uint8Array(out);
+    return { mode: "live", b64_json: bytesToBase64(bytes), content_type: "image/png" };
+  }
+  throw new Error("Cloudflare Workers AI 未返回有效图像数据");
+}
+
+export async function generateImageUpstream({
+  model,
+  prompt,
+  negativePrompt = "",
+  referenceImage = "",
+  aspect,
+  env,
+}) {
   if (!env.IMAGE_API_KEY) {
     if (env.AI && typeof env.AI.run === "function") {
-      const cfModel = WORKERS_AI_MODEL_MAP[model.id] || "@cf/black-forest-labs/flux-1-schnell";
-      const input = cfModel.includes("flux-1-schnell")
-        ? { prompt, steps: 4 }
-        : { prompt, width: Math.min(1024, aspect.width), height: Math.min(1024, aspect.height) };
-      const out = await env.AI.run(cfModel, input);
-      if (out && typeof out === "object" && typeof out.image === "string" && out.image.length > 0) {
-        return { mode: "live", b64_json: out.image, content_type: "image/jpeg" };
-      }
-      if (out instanceof ReadableStream) {
-        const buf = new Uint8Array(await new Response(out).arrayBuffer());
-        return { mode: "live", b64_json: bytesToBase64(buf), content_type: "image/png" };
-      }
-      if (out instanceof Uint8Array || out instanceof ArrayBuffer) {
-        const bytes = out instanceof Uint8Array ? out : new Uint8Array(out);
-        return { mode: "live", b64_json: bytesToBase64(bytes), content_type: "image/png" };
-      }
-      throw new Error("Cloudflare Workers AI 未返回有效图像数据");
+      return runWorkersAiFallback(model, prompt, aspect, env);
     }
     return {
       mode: "preview",
@@ -198,32 +319,51 @@ export async function generateImageUpstream({ model, prompt, aspect, env }) {
   }
 
   const base = String(env.IMAGE_API_BASE || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const resp = await fetch(`${base}/images/generations`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.IMAGE_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: model.upstream_model,
-      prompt,
-      n: 1,
-      size: aspect.size,
-      response_format: "b64_json",
-    }),
-    signal: AbortSignal.timeout(45000),
+  const payload = JSON.stringify({
+    model: model.upstream_model,
+    prompt,
+    negative_prompt: negativePrompt || undefined,
+    reference_image: referenceImage || undefined,
+    aspect_ratio: aspect.key,
+    n: 1,
+    size: aspect.size,
+    response_format: "b64_json",
   });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => "");
-    throw new Error(`上游生图服务返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+
+  let lastStatus = 0;
+  let lastErr = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const resp = await fetch(`${base}/images/generations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.IMAGE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: payload,
+      signal: AbortSignal.timeout(45000),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      const item = data?.data?.[0];
+      if (item?.b64_json) {
+        return { mode: "live", b64_json: item.b64_json, content_type: item.content_type || "image/png" };
+      }
+      if (item?.url) {
+        return { mode: "live", image_url: String(item.url) };
+      }
+      throw new Error("上游未返回有效图片数据");
+    }
+    lastStatus = resp.status;
+    lastErr = await resp.text().catch(() => "");
+    if ((lastStatus === 429 || lastStatus >= 500) && attempt === 0) {
+      await new Promise((r) => setTimeout(r, 1500));
+      continue;
+    }
+    break;
   }
-  const data = await resp.json();
-  const item = data?.data?.[0];
-  if (item?.b64_json) {
-    return { mode: "live", b64_json: item.b64_json };
+
+  if ((lastStatus === 429 || lastStatus >= 500) && env.AI && typeof env.AI.run === "function") {
+    return runWorkersAiFallback(model, prompt, aspect, env);
   }
-  if (item?.url) {
-    return { mode: "live", image_url: String(item.url) };
-  }
-  throw new Error("上游未返回有效图片数据");
+  throw new Error(`上游生图服务返回 HTTP ${lastStatus}${lastErr ? `: ${lastErr.slice(0, 120)}` : ""}`);
 }

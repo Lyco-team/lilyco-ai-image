@@ -1,35 +1,96 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Globe,
   Images,
+  Keyboard,
   LayoutGrid,
   LogOut,
+  MessageSquare,
+  Moon,
   Sliders,
   Sparkles,
+  Sun,
   User,
   Wallet,
   Wand2,
+  X,
 } from "lucide-react";
 import { imageApi } from "./api";
+import {
+  readLanguagePref,
+  resolveLocale,
+  saveLanguagePref,
+  t,
+  type LanguagePref,
+  type MessageKey,
+} from "./i18n";
 import type { AccountProfile, AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
 import { StudioTab, type StudioDraft } from "./features/StudioTab";
+import { AiChatTab } from "./features/AiChatTab";
 import { AssistTab } from "./features/AssistTab";
 import { TemplatesTab } from "./features/TemplatesTab";
 import { GalleryTab } from "./features/GalleryTab";
 import { ToolsTab } from "./features/ToolsTab";
 import { LoginModal } from "./features/LoginModal";
 
-type TabId = "studio" | "assist" | "templates" | "gallery" | "tools";
+type TabId = "studio" | "chat" | "assist" | "templates" | "gallery" | "tools";
+type ThemeMode = "light" | "dark";
 
-const TABS: { id: TabId; label: string; icon: typeof Sparkles }[] = [
-  { id: "studio", label: "绘图工作台", icon: Sparkles },
-  { id: "assist", label: "AI 帮画", icon: Wand2 },
-  { id: "templates", label: "灵感模板", icon: LayoutGrid },
-  { id: "gallery", label: "作品画廊", icon: Images },
-  { id: "tools", label: "图片工具箱", icon: Sliders },
+const TABS: { id: TabId; labelKey: MessageKey; icon: typeof Sparkles }[] = [
+  { id: "studio", labelKey: "tabStudio", icon: Sparkles },
+  { id: "chat", labelKey: "tabChat", icon: MessageSquare },
+  { id: "assist", labelKey: "tabAssist", icon: Wand2 },
+  { id: "templates", labelKey: "tabTemplates", icon: LayoutGrid },
+  { id: "gallery", labelKey: "tabGallery", icon: Images },
+  { id: "tools", labelKey: "tabTools", icon: Sliders },
 ];
 
+function readCookie(name: string): string | null {
+  try {
+    for (const part of document.cookie.split(";")) {
+      const [k, ...v] = part.trim().split("=");
+      if (k === name && v.length > 0) return decodeURIComponent(v.join("="));
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function writeSharedCookie(name: string, value: string) {
+  try {
+    const host = location.hostname.toLowerCase();
+    const domain = host === "lilyco42.top" || host.endsWith(".lilyco42.top") ? "; Domain=.lilyco42.top" : "";
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${name}=${encodeURIComponent(value)}${domain}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  } catch {
+    /* ignore */
+  }
+}
+
+function readInitialTheme(): ThemeMode {
+  const fromCookie = readCookie("lyco_mode");
+  if (fromCookie === "light" || fromCookie === "dark") return fromCookie;
+  try {
+    const saved = localStorage.getItem("lyco.mode");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    /* ignore */
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const [langPref, setLangPref] = useState<LanguagePref>(readLanguagePref);
+  const locale = resolveLocale(langPref);
   const [tab, setTab] = useState<TabId>("studio");
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [draft, setDraft] = useState<StudioDraft>({
@@ -44,6 +105,24 @@ export default function App() {
   const [latestJob, setLatestJob] = useState<ImageJob | null>(null);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    try {
+      localStorage.setItem("lyco.mode", theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = t(locale, "docTitle");
+  }, [locale]);
 
   const updateDraft = (patch: Partial<StudioDraft>) =>
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -65,7 +144,32 @@ export default function App() {
     };
   }, [refreshAccount]);
 
-  async function handleGenerate() {
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      writeSharedCookie("lyco_mode", next);
+      setAnnouncement(t(locale, next === "dark" ? "announcedThemeDark" : "announcedThemeLight"));
+      return next;
+    });
+  }, [locale]);
+
+  const toggleLanguage = useCallback(() => {
+    const next: LanguagePref = locale === "zh-CN" ? "en" : "zh-CN";
+    saveLanguagePref(next);
+    setLangPref(next);
+    setAnnouncement(t(next, "announcedLang"));
+  }, [locale]);
+
+  const selectTab = useCallback(
+    (next: TabId) => {
+      setTab(next);
+      const found = TABS.find((item) => item.id === next);
+      if (found) setAnnouncement(`${t(locale, "announcedTab")} ${t(locale, found.labelKey)}`);
+    },
+    [locale],
+  );
+
+  const handleGenerate = useCallback(async () => {
     if (!draft.prompt.trim() || busy) return;
     if (!profile) {
       setLoginOpen(true);
@@ -73,23 +177,81 @@ export default function App() {
     }
     setBusy(true);
     setError(null);
+    setAnnouncement(t(locale, "announcedGenerating"));
     try {
       const job = await imageApi.generate({
         prompt: draft.prompt.trim(),
         negative_prompt: draft.negativePrompt.trim(),
+        reference_image: draft.referenceImage || undefined,
         model_id: draft.modelId,
         aspect_ratio: draft.aspectRatio,
         idempotency_key: crypto.randomUUID(),
       });
       setLatestJob(job);
       setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
+      setAnnouncement(t(locale, "announcedDone"));
       void refreshAccount();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "生成失败，请稍后重试");
+      const msg = err instanceof Error ? err.message : t(locale, "genFailed");
+      setError(msg);
+      setAnnouncement(msg);
     } finally {
       setBusy(false);
     }
-  }
+  }, [busy, draft, locale, profile, refreshAccount]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (e.key === "Escape" && shortcutsOpen) {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && key === "k") {
+        e.preventDefault();
+        setTab("studio");
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+            "main textarea, main input[type='search'], main input[type='text']",
+          );
+          input?.focus();
+        });
+        return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && e.key === "Enter" && tab === "studio") {
+        e.preventDefault();
+        void handleGenerate();
+        return;
+      }
+      if (mod && e.shiftKey && !e.altKey && key === "d") {
+        e.preventDefault();
+        toggleTheme();
+        return;
+      }
+      if (mod && e.shiftKey && !e.altKey && key === "l") {
+        e.preventDefault();
+        toggleLanguage();
+        return;
+      }
+      if (!mod && e.altKey && !isEditable(e.target)) {
+        const index = Number(e.key) - 1;
+        if (index >= 0 && index < TABS.length) {
+          e.preventDefault();
+          selectTab(TABS[index].id);
+        }
+        return;
+      }
+      if (!mod && !e.altKey && e.key === "?" && !isEditable(e.target)) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleGenerate, selectTab, shortcutsOpen, tab, toggleLanguage, toggleTheme]);
 
   function handleApplyAssist(res: AssistResult) {
     updateDraft({
@@ -100,7 +262,7 @@ export default function App() {
         : {}),
       ...(catalog?.aspect_ratios[res.aspect_ratio] ? { aspectRatio: res.aspect_ratio } : {}),
     });
-    setTab("studio");
+    selectTab("studio");
   }
 
   function handleUseTemplate(tpl: InspirationTemplate) {
@@ -110,7 +272,7 @@ export default function App() {
       modelId: tpl.model_id,
       aspectRatio: tpl.aspect_ratio,
     });
-    setTab("studio");
+    selectTab("studio");
   }
 
   function handleReuseJob(job: ImageJob) {
@@ -120,7 +282,7 @@ export default function App() {
       modelId: job.model_id,
       aspectRatio: job.aspect_ratio,
     });
-    setTab("studio");
+    selectTab("studio");
   }
 
   async function handleDeleteJob(id: string) {
@@ -129,52 +291,98 @@ export default function App() {
       setJobs((prev) => prev.filter((j) => j.id !== id));
       if (latestJob?.id === id) setLatestJob(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除失败");
+      setError(err instanceof Error ? err.message : t(locale, "delFailed"));
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#0e1015] text-[#ececec]">
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0e1015]/85 backdrop-blur-md">
+    <div className="min-h-dvh bg-[var(--lyco-sys-surface)] text-[var(--lyco-sys-on-surface)]">
+      <a
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:border focus:border-[var(--lyco-sys-outline-variant)] focus:bg-[var(--lyco-sys-surface)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-[var(--lyco-sys-accent)] focus:shadow-lg"
+      >
+        {t(locale, "skipToMain")}
+      </a>
+
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface)]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <a
               href="https://lilyco42.top/"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.1] hover:text-white"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Lilyco
+              {t(locale, "backHome")}
             </a>
             <div className="min-w-0">
-              <h1 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-white sm:text-base">
-                <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
-                <span>Lilyco AI Image</span>
+              <h1 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[var(--lyco-sys-on-surface)] sm:text-base">
+                <Sparkles className="h-4 w-4 shrink-0 text-[var(--lyco-sys-accent)]" />
+                <span>{t(locale, "brandTitle")}</span>
               </h1>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label={t(locale, "shortcutsTitle")}
+              title="?"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t(locale, "shortcutsBtn")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t(locale, "langLabel")}
+              title="Ctrl+Shift+L"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>{t(locale, "langButton")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? t(locale, "toLight") : t(locale, "toDark")}
+              title="Ctrl+Shift+D"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <a
               href="https://lilyco42.top/#/wallet"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-accent-container)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90"
             >
               <Wallet className="h-3.5 w-3.5" />
-              {profile ? `${profile.points.toLocaleString("zh-CN")} 积分` : "积分钱包"}
+              {profile
+                ? `${profile.points.toLocaleString(locale)} ${t(locale, "walletPoints")}`
+                : t(locale, "walletLabel")}
             </a>
             {profile ? (
               <div className="inline-flex items-center gap-1.5">
                 <a
-                  href="https://lilyco42.top/#/account"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white transition hover:bg-white/[0.12]"
+                  href="https://lilyco42.top/#/resources"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
                 >
-                  <User className="h-3.5 w-3.5 text-emerald-300" />
+                  <User className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
                   {profile.user.username}
                 </a>
                 <button
                   type="button"
-                  aria-label="退出登录"
+                  aria-label={t(locale, "signOut")}
                   onClick={() => void imageApi.logout().then(refreshAccount)}
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -183,37 +391,37 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-4 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90"
               >
-                <User className="h-3.5 w-3.5 text-emerald-300" />
-                登录 Lilyco 账号
+                <User className="h-3.5 w-3.5" />
+                {t(locale, "signIn")}
               </button>
             )}
           </div>
         </div>
 
         <nav
-          aria-label="主功能导航"
-          className="mx-auto flex max-w-6xl flex-wrap items-center gap-1.5 border-t border-white/[0.05] px-4 py-2"
+          aria-label={t(locale, "navLabel")}
+          className="mx-auto flex max-w-6xl flex-wrap items-center gap-1.5 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-2"
         >
-          {TABS.map(({ id, label, icon: Icon }) => {
+          {TABS.map(({ id, labelKey, icon: Icon }) => {
             const active = tab === id;
             return (
               <button
                 key={id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                onClick={() => setTab(id)}
-                className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                onClick={() => selectTab(id)}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition ${
                   active
-                    ? "bg-emerald-400 text-[#071c15]"
-                    : "text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                    ? "bg-[var(--lyco-sys-primary)] text-[var(--lyco-sys-on-primary)]"
+                    : "text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container)] hover:text-[var(--lyco-sys-on-surface)]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {label}
+                {t(locale, labelKey)}
                 {id === "gallery" && jobs.length > 0 && (
-                  <span className="rounded-full bg-black/20 px-1.5 py-0.5 font-mono text-[10px]">
+                  <span className="rounded-full bg-[var(--lyco-sys-surface-container-high)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--lyco-sys-on-surface)]">
                     {jobs.length}
                   </span>
                 )}
@@ -223,18 +431,32 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
+        className="mx-auto max-w-6xl px-4 py-6 outline-none pb-[max(2rem,env(safe-area-inset-bottom))]"
+      >
         {tab === "studio" && catalog && (
           <StudioTab
             models={catalog.models}
             aspectRatios={catalog.aspect_ratios}
             draft={draft}
+            profile={profile}
             run={{ busy, error, latestJob }}
             actions={{
               onUpdateDraft: updateDraft,
               onGenerate: () => void handleGenerate(),
-              onOpenAssist: () => setTab("assist"),
+              onOpenAssist: () => selectTab("assist"),
+              onOpenLogin: () => setLoginOpen(true),
             }}
+          />
+        )}
+        {tab === "chat" && (
+          <AiChatTab
+            profile={profile}
+            onOpenLogin={() => setLoginOpen(true)}
+            onRefreshAccount={() => void refreshAccount()}
           />
         )}
         {tab === "assist" && <AssistTab onApplyToStudio={handleApplyAssist} />}
@@ -251,11 +473,72 @@ export default function App() {
         {tab === "tools" && <ToolsTab />}
       </main>
 
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-4 text-xs text-[var(--lyco-sys-on-surface-variant)]">
+        <span>Lilyco AI Image · draw.lilyco42.top</span>
+        <div className="flex items-center gap-3">
+          <a href="/openapi.json" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[var(--lyco-sys-on-surface)]">
+            {t(locale, "apiDocs")}
+          </a>
+          <a href="/llms.txt" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-[var(--lyco-sys-on-surface)]">
+            llms.txt
+          </a>
+        </div>
+      </footer>
+
       <LoginModal
         open={loginOpen}
+        locale={locale}
         onClose={() => setLoginOpen(false)}
         onSuccess={() => void refreshAccount()}
       />
+
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, "shortcutsTitle")}
+          onClick={() => setShortcutsOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                {t(locale, "shortcutsTitle")}
+              </h2>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShortcutsOpen(false)}
+                aria-label={t(locale, "shortcutsClose")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <dl className="space-y-2.5 text-sm">
+              {[
+                ["Ctrl / ⌘ + K", t(locale, "shortcutFocusPrompt")],
+                ["Ctrl / ⌘ + Enter", t(locale, "shortcutGenerate")],
+                ["Ctrl / ⌘ + Shift + D", t(locale, "shortcutTheme")],
+                ["Ctrl / ⌘ + Shift + L", t(locale, "shortcutLang")],
+                ["Alt + 1 … 5", t(locale, "shortcutTabs")],
+                ["?", t(locale, "shortcutHelp")],
+                ["Esc", t(locale, "shortcutEsc")],
+              ].map(([keys, desc]) => (
+                <div key={keys} className="flex items-center justify-between gap-3">
+                  <dt className="text-[var(--lyco-sys-on-surface-variant)]">{desc}</dt>
+                  <dd className="shrink-0 rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2 py-0.5 font-mono text-xs text-[var(--lyco-sys-on-surface)]">
+                    {keys}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
