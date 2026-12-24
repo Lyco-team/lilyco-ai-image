@@ -1017,7 +1017,7 @@ export async function handleRequest(request, env = {}) {
         { id: "echo", label: "中文男声 · 清晰朗读 (WaveNet-C)" },
         { id: "shimmer", label: "English Female (WaveNet-F)" },
       ],
-    });
+    }, 200, { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" });
   }
 
   if (pathname === "/api/v1/ai/chat" && request.method === "POST") {
@@ -1091,7 +1091,7 @@ export async function handleRequest(request, env = {}) {
       models: MODELS,
       aspect_ratios: ASPECT_RATIOS,
       templates: TEMPLATES,
-    });
+    }, 200, { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" });
   }
 
   if (pathname === "/api/v1/image/assist" && request.method === "POST") {
