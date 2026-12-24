@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { BookOpen, Check, Copy, Crown, Download, Gift, Image as ImageIcon, KeyRound, Loader2, ShoppingBag, Sparkles, Upload, UserCheck, Wallet, Wand2, X } from "lucide-react";
-import type { AccountProfile, AspectRatioOption, ImageJob, ImageModel } from "../types";
+import { BookOpen, Check, Copy, Crown, Download, Gift, Image as ImageIcon, KeyRound, Loader2, Palette, ScanSearch, ShoppingBag, Sparkles, UserCheck, UserRoundPen, Wallet, Wand2 } from "lucide-react";
+import { urlToImageDataUrl } from "../lib/imageFile";
+import type { AccountProfile, AspectRatioOption, ImageJob, ImageModel, ReferenceMode } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
+import { ReferenceWorkbench } from "./ReferenceWorkbench";
 
 export interface StudioDraft {
   modelId: string;
@@ -9,6 +11,8 @@ export interface StudioDraft {
   prompt: string;
   negativePrompt: string;
   referenceImage?: string;
+  subjectImage?: string;
+  referenceMode: ReferenceMode;
 }
 
 export interface StudioRunState {
@@ -83,6 +87,13 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
   const effectiveCost = activeModel ? Math.max(1, Math.round(activeModel.points_cost * memberDiscount)) : 10;
   const isFreeNext = Boolean(profile && (memberFreeLeft > 0 || freeLeft > 0));
   const [copiedCode, setCopiedCode] = useState(false);
+  const [reverseTrigger, setReverseTrigger] = useState(0);
+  const [previewBusy, setPreviewBusy] = useState(false);
+
+  const hasDualRefs = Boolean(draft.referenceImage && draft.subjectImage);
+  const canSubmit =
+    Boolean(draft.prompt.trim()) ||
+    (hasDualRefs && (draft.referenceMode === "character_swap" || draft.referenceMode === "style_transfer"));
 
   function copyPromoCode() {
     void navigator.clipboard?.writeText("X20");
@@ -90,16 +101,20 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
     setTimeout(() => setCopiedCode(false), 1800);
   }
 
-  function handleRefUpload(file: File | undefined) {
-    if (!file) return;
-    if (file.size > 4 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        actions.onUpdateDraft({ referenceImage: reader.result });
+  async function sendPreviewToSlot(slot: 1 | 2, triggerReverse = false) {
+    if (!run.latestJob?.image_url || previewBusy) return;
+    setPreviewBusy(true);
+    try {
+      const dataUrl = await urlToImageDataUrl(run.latestJob.image_url);
+      if (slot === 1) {
+        actions.onUpdateDraft({ referenceImage: dataUrl });
+        if (triggerReverse) setReverseTrigger((n) => n + 1);
+      } else {
+        actions.onUpdateDraft({ subjectImage: dataUrl, referenceMode: "character_swap" });
       }
-    };
-    reader.readAsDataURL(file);
+    } finally {
+      setPreviewBusy(false);
+    }
   }
 
   return (
@@ -295,44 +310,16 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
           />
         </div>
 
-        {activeModel?.supports_img2img && (
-          <div className="space-y-2">
-            <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
-              参考图 / 图生图（可选，Vertex Nano Banana 原生支持）
-            </span>
-            {draft.referenceImage ? (
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-2.5">
-                <img
-                  src={draft.referenceImage}
-                  alt="reference"
-                  className="h-14 w-14 rounded-lg object-cover"
-                />
-                <span className="flex-1 text-xs text-[var(--lyco-sys-on-surface)]">
-                  已载入参考图，将在保持主体风格的基础上重绘
-                </span>
-                <button
-                  type="button"
-                  onClick={() => actions.onUpdateDraft({ referenceImage: "" })}
-                  aria-label="移除参考图"
-                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] text-[var(--lyco-sys-on-surface-variant)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] px-3 text-xs text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-accent)]">
-                <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
-                上传参考图进行图生图 / 局部重绘（PNG/JPG ≤ 4MB）
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="sr-only"
-                  onChange={(e) => handleRefUpload(e.target.files?.[0])}
-                />
-              </label>
-            )}
-          </div>
-        )}
+        <ReferenceWorkbench
+          referenceImage={draft.referenceImage || ""}
+          subjectImage={draft.subjectImage || ""}
+          referenceMode={draft.referenceMode}
+          profile={profile}
+          aspectKeys={Object.keys(aspectRatios)}
+          onChange={(patch) => actions.onUpdateDraft(patch)}
+          onOpenLogin={actions.onOpenLogin}
+          reverseTrigger={reverseTrigger}
+        />
 
         <div className="space-y-2">
           <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
@@ -380,7 +367,7 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
 
         <Button
           onClick={actions.onGenerate}
-          disabled={run.busy || !draft.prompt.trim()}
+          disabled={run.busy || !canSubmit}
           className="w-full min-h-12 text-base"
         >
           {run.busy ? (
@@ -428,11 +415,38 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
                 <a
                   href={run.latestJob.image_url}
                   download={`${run.latestJob.id}.png`}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-4 text-sm font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
                 >
-                  <Download className="h-4 w-4" />
+                  <Download className="h-3.5 w-3.5" />
                   下载原图
                 </a>
+                <button
+                  type="button"
+                  disabled={previewBusy}
+                  onClick={() => void sendPreviewToSlot(1, false)}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                >
+                  <Palette className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                  设为原画/画风
+                </button>
+                <button
+                  type="button"
+                  disabled={previewBusy}
+                  onClick={() => void sendPreviewToSlot(2, false)}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                >
+                  <UserRoundPen className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                  设为新人物
+                </button>
+                <button
+                  type="button"
+                  disabled={previewBusy}
+                  onClick={() => void sendPreviewToSlot(1, true)}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                >
+                  <ScanSearch className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                  反推提示词
+                </button>
               </div>
             </div>
           ) : (

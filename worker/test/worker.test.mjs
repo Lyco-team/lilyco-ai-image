@@ -700,3 +700,100 @@ test("OpenAI /v1/images/generations via API key and /api/v1/ai/vision-translate 
     globalThis.fetch = origFetch;
   }
 });
+
+test("POST /api/v1/image/reverse-prompt and dual-image character_swap generation work cleanly", async () => {
+  let capturedImageBody = null;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          model: "gemini-3-flash-preview",
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  prompt_zh: "海边黄昏少女长发飘动，暖金色逆光胶片摄影",
+                  prompt_en: "girl by seaside pier at sunset, golden rim light, film photography",
+                  negative_prompt: "lowres, blurry, watermark",
+                  recommended_model: "nano-banana",
+                  aspect_ratio: "3:4",
+                  reusable_style_prompt: "golden hour seaside film photography, warm rim light, soft bokeh, kodak portra",
+                  style_dna: {
+                    art_style: "日系胶片写实人像",
+                    brushwork_medium: "35mm 胶片颗粒与柔和焦外",
+                    color_palette: "暖金橙与深海蓝互补",
+                    lighting: "黄昏低角度逆光发丝高光",
+                    composition_camera: "三分法中景微仰拍",
+                    subject_breakdown: "黑长发少女扶发托海鸥",
+                  },
+                  study_notes: ["逆光勾勒发丝轮廓增强立体感", "海面暖色反光与暗部礁石拉开景深"],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/images/generations")) {
+      capturedImageBody = JSON.parse(String(init?.body || "{}"));
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "iVBORw0KGgo=", content_type: "image/png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 77, username: "artist", email: "a@b.c", points: 100 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    const env = {
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "relay-secret",
+    };
+    const img1 = "data:image/png;base64,iVBORw0KGgo=";
+    const img2 = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+    const revRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/reverse-prompt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ image_data_url: img1, mode: "full" }),
+      }),
+      env,
+    );
+    assert.equal(revRes.status, 200);
+    const revJson = await revRes.json();
+    assert.equal(revJson.ok, true);
+    assert.match(revJson.reusable_style_prompt, /golden hour/);
+    assert.equal(revJson.style_dna.art_style, "日系胶片写实人像");
+    assert.equal(revJson.study_notes.length, 2);
+
+    const swapRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({
+          prompt: "",
+          model_id: "nano-banana",
+          aspect_ratio: "3:4",
+          reference_images: [img1, img2],
+          reference_mode: "character_swap",
+        }),
+      }),
+      env,
+    );
+    assert.equal(swapRes.status, 201);
+    assert.equal(capturedImageBody.reference_mode, "character_swap");
+    assert.equal(capturedImageBody.reference_images.length, 2);
+    assert.equal(capturedImageBody.model, "gemini-nano-banana-3");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

@@ -6,19 +6,21 @@ import type {
   CatalogResponse,
   ChatMessage,
   ImageJob,
+  ReferenceMode,
+  ReversePromptResult,
 } from "./types";
 
 const FALLBACK_CATALOG: CatalogResponse = {
   models: [
     {
       id: "nano-banana",
-      name: "Nano Banana",
+      name: "Nano Banana 3",
       provider: "gemini",
-      upstream_model: "gemini-2.5-flash-image",
+      upstream_model: "gemini-nano-banana-3",
       points_cost: 10,
       allow_bonus_points: true,
-      badge: "Google 正版 · ¥1/张",
-      tagline: "Google Vertex AI Gemini 2.5 Flash Image 原生直出，光影自然、角色与文字一致性极佳",
+      badge: "Google 最新 · ¥1/张",
+      tagline: "Google Vertex AI Nano Banana 3 原生直出，支持透明通道、风格复制、人物替换与精准空间控制",
       supports_img2img: true,
       max_batch: 4,
     },
@@ -252,10 +254,32 @@ export const imageApi = {
     return data;
   },
 
+  async reversePrompt(
+    imageDataUrl: string,
+    mode: "full" | "style" | "swap" = "full",
+  ): Promise<ReversePromptResult> {
+    const resp = await fetch("/api/v1/image/reverse-prompt", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ image_data_url: imageDataUrl, mode }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as ReversePromptResult & {
+      ok?: boolean;
+      message?: string;
+    };
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? `反推提示词失败（HTTP ${resp.status}）`);
+    }
+    return data;
+  },
+
   async generate(body: {
     prompt: string;
     negative_prompt: string;
     reference_image?: string;
+    reference_images?: string[];
+    reference_mode?: ReferenceMode;
     model_id: string;
     aspect_ratio: string;
     idempotency_key: string;
