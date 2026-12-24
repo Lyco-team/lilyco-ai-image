@@ -14,48 +14,26 @@ import {
   X,
 } from "lucide-react";
 import { imageApi } from "../api";
+import { t, type MessageKey, type ResolvedLocale } from "../i18n";
 import { extractImageFromDataTransfer, readImageFileAsDataUrl } from "../lib/imageFile";
 import type { AccountProfile, ReferenceMode, ReversePromptResult } from "../types";
 import { Badge } from "../components/ui/Primitives";
 
 const REF_MODES: {
   id: ReferenceMode;
-  label: string;
-  shortDesc: string;
+  labelKey: MessageKey;
+  descKey: MessageKey;
   icon: typeof Wand2;
   showSlot2: boolean;
 }[] = [
-  {
-    id: "img2img",
-    label: "原图精修",
-    shortDesc: "保留原图构图与主体，按提示词重绘细节或升级画质",
-    icon: Wand2,
-    showSlot2: false,
-  },
-  {
-    id: "style_transfer",
-    label: "复制风格 / 画风",
-    shortDesc: "锁定图 1 的画风、笔触、色调与光影，套用到新提示词或图 2 主体",
-    icon: Palette,
-    showSlot2: true,
-  },
-  {
-    id: "character_swap",
-    label: "替换人物",
-    shortDesc: "保留图 1 原画画风、场景、光影与姿势，将人物替换为图 2 角色或文字描述的新人物",
-    icon: UserRoundPen,
-    showSlot2: true,
-  },
-  {
-    id: "art_study",
-    label: "学习原画变体",
-    shortDesc: "学习并继承图 1 的构图美学与光影语言，生成同系列全新画面",
-    icon: BookOpen,
-    showSlot2: false,
-  },
+  { id: "img2img", labelKey: "refModeImg2Img", descKey: "refModeImg2ImgDesc", icon: Wand2, showSlot2: false },
+  { id: "style_transfer", labelKey: "refModeStyle", descKey: "refModeStyleDesc", icon: Palette, showSlot2: true },
+  { id: "character_swap", labelKey: "refModeSwap", descKey: "refModeSwapDesc", icon: UserRoundPen, showSlot2: true },
+  { id: "art_study", labelKey: "refModeStudy", descKey: "refModeStudyDesc", icon: BookOpen, showSlot2: false },
 ];
 
 interface ReferenceWorkbenchProps {
+  locale: ResolvedLocale;
   referenceImage: string;
   subjectImage: string;
   referenceMode: ReferenceMode;
@@ -74,6 +52,7 @@ interface ReferenceWorkbenchProps {
 }
 
 export function ReferenceWorkbench({
+  locale,
   referenceImage,
   subjectImage,
   referenceMode,
@@ -94,6 +73,17 @@ export function ReferenceWorkbench({
 
   const activeModeCfg = REF_MODES.find((m) => m.id === referenceMode) ?? REF_MODES[0];
   const showSlot2 = activeModeCfg.showSlot2 || showSlot2Manual || Boolean(subjectImage);
+
+  const mapUploadError = useCallback(
+    (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("下载气泡")) return t(locale, "refErrDownloadShelf");
+      if (msg.includes("未检测到有效图片")) return t(locale, "refErrNoImage");
+      if (msg.includes("PNG / JPG")) return t(locale, "refErrInvalidFile");
+      return msg || t(locale, "refErrNoImage");
+    },
+    [locale],
+  );
 
   const applyImageToSlot = useCallback(
     (slot: 1 | 2, dataUrl: string) => {
@@ -116,10 +106,10 @@ export function ReferenceWorkbench({
         const dataUrl = await readImageFileAsDataUrl(file);
         applyImageToSlot(slot, dataUrl);
       } catch (err) {
-        setUploadErr(err instanceof Error ? err.message : "图片加载失败");
+        setUploadErr(mapUploadError(err));
       }
     },
-    [applyImageToSlot],
+    [applyImageToSlot, mapUploadError],
   );
 
   const handleDropOnSlot = useCallback(
@@ -132,13 +122,12 @@ export function ReferenceWorkbench({
         const dataUrl = await extractImageFromDataTransfer(e.dataTransfer);
         applyImageToSlot(slot, dataUrl);
       } catch (err) {
-        setUploadErr(err instanceof Error ? err.message : "拖放图片失败");
+        setUploadErr(mapUploadError(err));
       }
     },
-    [applyImageToSlot],
+    [applyImageToSlot, mapUploadError],
   );
 
-  // Global window drag-and-drop & Ctrl+V paste support across the whole Studio page
   useEffect(() => {
     const onDragEnter = (e: DragEvent) => {
       if (!e.dataTransfer) return;
@@ -175,7 +164,7 @@ export function ReferenceWorkbench({
         const targetSlot: 1 | 2 = referenceImage && showSlot2 && !subjectImage ? 2 : 1;
         applyImageToSlot(targetSlot, dataUrl);
       } catch (err) {
-        setUploadErr(err instanceof Error ? err.message : "拖放图片失败");
+        setUploadErr(mapUploadError(err));
       }
     };
     const onPaste = async (e: ClipboardEvent) => {
@@ -191,7 +180,7 @@ export function ReferenceWorkbench({
               const targetSlot: 1 | 2 = referenceImage && showSlot2 && !subjectImage ? 2 : 1;
               applyImageToSlot(targetSlot, dataUrl);
             } catch (err) {
-              setUploadErr(err instanceof Error ? err.message : "粘贴图片失败");
+              setUploadErr(mapUploadError(err));
             }
             return;
           }
@@ -211,7 +200,7 @@ export function ReferenceWorkbench({
       window.removeEventListener("drop", onDrop);
       window.removeEventListener("paste", onPaste);
     };
-  }, [applyImageToSlot, referenceImage, showSlot2, subjectImage]);
+  }, [applyImageToSlot, mapUploadError, referenceImage, showSlot2, subjectImage]);
 
   const runReversePrompt = useCallback(
     async (mode: "full" | "style" | "swap" = "full") => {
@@ -226,12 +215,12 @@ export function ReferenceWorkbench({
         const res = await imageApi.reversePrompt(referenceImage, mode);
         setAnalysis(res);
       } catch (err) {
-        setAnalysisErr(err instanceof Error ? err.message : "反推提示词失败，请重试");
+        setAnalysisErr(err instanceof Error ? err.message : t(locale, "refErrReverseFailed"));
       } finally {
         setAnalyzing(false);
       }
     },
-    [analyzing, onOpenLogin, profile, referenceImage],
+    [analyzing, locale, onOpenLogin, profile, referenceImage],
   );
 
   useEffect(() => {
@@ -263,10 +252,10 @@ export function ReferenceWorkbench({
           <div className="flex flex-col items-center gap-2 text-center">
             <Upload className="h-10 w-10 text-[var(--lyco-sys-accent)]" />
             <p className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
-              松手即可载入参考图（自动支持反推提示词 · 学习原画 · 复制画风 · 替换人物）
+              {t(locale, "refGlobalDropTitle")}
             </p>
             <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              支持 PNG / JPG / WebP / BMP，超大图将自动高清压缩
+              {t(locale, "refGlobalDropSub")}
             </p>
           </div>
         </div>
@@ -276,11 +265,11 @@ export function ReferenceWorkbench({
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
           <span className="text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
-            参考图工坊 · 反推提示词 / 学习原画 / 复制画风 / 替换人物
+            {t(locale, "refHeaderTitle")}
           </span>
         </div>
         <span className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
-          支持拖入任意位置 · Ctrl+V 粘贴 · 点击上传
+          {t(locale, "refHeaderHint")}
         </span>
       </div>
 
@@ -301,18 +290,17 @@ export function ReferenceWorkbench({
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              {m.label}
+              {t(locale, m.labelKey)}
             </button>
           );
         })}
       </div>
 
       <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-        {activeModeCfg.shortDesc}
+        {t(locale, activeModeCfg.descKey)}
       </p>
 
       <div className={`grid grid-cols-1 gap-2.5 ${showSlot2 ? "sm:grid-cols-2" : ""}`}>
-        {/* Slot 1: Base / Style / Artwork reference */}
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -335,21 +323,21 @@ export function ReferenceWorkbench({
               <div className="flex items-center gap-2.5">
                 <img
                   src={referenceImage}
-                  alt="图 1 原画参考"
+                  alt={t(locale, "refSlot1BadgeDefault")}
                   className="h-16 w-16 shrink-0 rounded-lg border border-[var(--lyco-sys-outline-variant)] object-cover"
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-1.5">
                     <Badge tone="emerald">
                       {referenceMode === "style_transfer"
-                        ? "图 1 · 画风来源"
+                        ? t(locale, "refSlot1BadgeStyle")
                         : referenceMode === "character_swap"
-                          ? "图 1 · 原画底图"
-                          : "图 1 · 原画参考"}
+                          ? t(locale, "refSlot1BadgeSwap")
+                          : t(locale, "refSlot1BadgeDefault")}
                     </Badge>
                   </div>
                   <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
-                    可继续拖新图覆盖，或点击下方按钮反推提示词与拆解原画
+                    {t(locale, "refSlot1Hint")}
                   </p>
                 </div>
                 <button
@@ -358,7 +346,7 @@ export function ReferenceWorkbench({
                     onChange({ referenceImage: "" });
                     setAnalysis(null);
                   }}
-                  aria-label="移除图 1"
+                  aria-label={t(locale, "refRemoveSlot1")}
                   className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -373,7 +361,7 @@ export function ReferenceWorkbench({
                   className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[var(--lyco-sys-primary)] px-2.5 text-[11px] font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90 disabled:opacity-50"
                 >
                   {analyzing ? <Loader2 className="h-3 w-3 animate-spin" /> : <ScanSearch className="h-3 w-3" />}
-                  {analyzing ? "Gemini 3 正在拆解…" : "反推提示词 + 学习原画"}
+                  {analyzing ? t(locale, "refReversingBtn") : t(locale, "refReverseBtn")}
                 </button>
                 <button
                   type="button"
@@ -384,7 +372,7 @@ export function ReferenceWorkbench({
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-[11px] font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
                 >
                   <UserRoundPen className="h-3 w-3 text-[var(--lyco-sys-accent)]" />
-                  替换人物
+                  {t(locale, "refSwapQuickBtn")}
                 </button>
                 <button
                   type="button"
@@ -395,7 +383,7 @@ export function ReferenceWorkbench({
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-[11px] font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
                 >
                   <Palette className="h-3 w-3 text-[var(--lyco-sys-accent)]" />
-                  复制画风
+                  {t(locale, "refStyleQuickBtn")}
                 </button>
               </div>
             </div>
@@ -404,12 +392,12 @@ export function ReferenceWorkbench({
               <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
               <span className="font-medium text-[var(--lyco-sys-on-surface)]">
                 {referenceMode === "style_transfer"
-                  ? "拖入 / 点击上传「画风参考图 1」"
+                  ? t(locale, "refUploadSlot1Style")
                   : referenceMode === "character_swap"
-                    ? "拖入 / 点击上传「原画 / 场景底图 1」"
-                    : "拖入 / 点击 / Ctrl+V 粘贴参考图"}
+                    ? t(locale, "refUploadSlot1Swap")
+                    : t(locale, "refUploadSlot1Default")}
               </span>
-              <span className="text-[11px]">支持 PNG / JPG / WebP（超大自动压缩）</span>
+              <span className="text-[11px]">{t(locale, "refUploadFormatHint")}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -423,7 +411,6 @@ export function ReferenceWorkbench({
           )}
         </div>
 
-        {/* Slot 2: Replacement Character / Content Subject */}
         {showSlot2 && (
           <div
             onDragOver={(e) => {
@@ -446,23 +433,25 @@ export function ReferenceWorkbench({
               <div className="flex items-center gap-2.5">
                 <img
                   src={subjectImage}
-                  alt="图 2 人物参考"
+                  alt={t(locale, "refSlot2BadgeSwap")}
                   className="h-16 w-16 shrink-0 rounded-lg border border-[var(--lyco-sys-outline-variant)] object-cover"
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <Badge tone="indigo">
-                    {referenceMode === "character_swap" ? "图 2 · 替换新人物" : "图 2 · 主体/内容图"}
+                    {referenceMode === "character_swap"
+                      ? t(locale, "refSlot2BadgeSwap")
+                      : t(locale, "refSlot2BadgeStyle")}
                   </Badge>
                   <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
                     {referenceMode === "character_swap"
-                      ? "将把图 1 人物替换为图 2 角色，完全保留图 1 画风与场景"
-                      : "将把图 2 主体用图 1 的画风完全重绘"}
+                      ? t(locale, "refSlot2DescSwap")
+                      : t(locale, "refSlot2DescStyle")}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onChange({ subjectImage: "" })}
-                  aria-label="移除图 2"
+                  aria-label={t(locale, "refRemoveSlot2")}
                   className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -473,13 +462,13 @@ export function ReferenceWorkbench({
                 <UserRoundPen className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
                 <span className="font-medium text-[var(--lyco-sys-on-surface)]">
                   {referenceMode === "character_swap"
-                    ? "拖入 / 上传「替换人物图 2」（可选）"
-                    : "拖入 / 上传「要重绘的主体图 2」（可选）"}
+                    ? t(locale, "refUploadSlot2Swap")
+                    : t(locale, "refUploadSlot2Style")}
                 </span>
                 <span className="text-[11px]">
                   {referenceMode === "character_swap"
-                    ? "不传图 2 也可直接用上方文字描述新人物"
-                    : "不传图 2 则用文字描述画图 1 同款画风"}
+                    ? t(locale, "refUploadSlot2SubSwap")
+                    : t(locale, "refUploadSlot2SubStyle")}
                 </span>
                 <input
                   type="file"
@@ -502,7 +491,7 @@ export function ReferenceWorkbench({
           onClick={() => setShowSlot2Manual(true)}
           className="text-[11px] font-medium text-[var(--lyco-sys-accent)] underline underline-offset-4 hover:opacity-80"
         >
-          + 添加图 2（双图融合 / 替换人物 / 指定主体转画风）
+          {t(locale, "refAddSlot2Btn")}
         </button>
       )}
 
@@ -515,14 +504,13 @@ export function ReferenceWorkbench({
         </div>
       )}
 
-      {/* Reverse Prompt & Art Study Result Drawer */}
       {analysis && (
         <div className="space-y-3 rounded-xl border border-[var(--lyco-sys-accent)]/40 bg-[var(--lyco-sys-surface-card)] p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-semibold text-[var(--lyco-sys-on-surface)]">
               <ScanSearch className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
-              <span>原画 DNA 拆解 &amp; 反推提示词</span>
-              {analysis.cached && <Badge tone="emerald">秒级命中缓存</Badge>}
+              <span>{t(locale, "refDnaTitle")}</span>
+              {analysis.cached && <Badge tone="emerald">{t(locale, "refCachedBadge")}</Badge>}
             </div>
             <button
               type="button"
@@ -531,18 +519,18 @@ export function ReferenceWorkbench({
               className="inline-flex items-center gap-1 text-[11px] text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
             >
               <RefreshCw className={`h-3 w-3 ${analyzing ? "animate-spin" : ""}`} />
-              重新拆解
+              {t(locale, "refReanalyzeBtn")}
             </button>
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[
-              ["画风类型", analysis.style_dna.art_style],
-              ["笔触材质", analysis.style_dna.brushwork_medium],
-              ["色彩规律", analysis.style_dna.color_palette],
-              ["光影氛围", analysis.style_dna.lighting],
-              ["构图机位", analysis.style_dna.composition_camera],
-              ["人物拆解", analysis.style_dna.subject_breakdown],
+              [t(locale, "refDnaArtStyle"), analysis.style_dna.art_style],
+              [t(locale, "refDnaBrushwork"), analysis.style_dna.brushwork_medium],
+              [t(locale, "refDnaPalette"), analysis.style_dna.color_palette],
+              [t(locale, "refDnaLighting"), analysis.style_dna.lighting],
+              [t(locale, "refDnaComposition"), analysis.style_dna.composition_camera],
+              [t(locale, "refDnaSubject"), analysis.style_dna.subject_breakdown],
             ]
               .filter(([, v]) => Boolean(v))
               .map(([k, v]) => (
@@ -559,7 +547,7 @@ export function ReferenceWorkbench({
           {analysis.study_notes.length > 0 && (
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-2.5">
               <div className="mb-1 text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
-                原画学习要点
+                {t(locale, "refStudyNotesTitle")}
               </div>
               <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
                 {analysis.study_notes.map((note, idx) => (
@@ -572,7 +560,9 @@ export function ReferenceWorkbench({
           <div className="space-y-2">
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">中文反推提示词</span>
+                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+                  {t(locale, "refPromptZhLabel")}
+                </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -580,14 +570,14 @@ export function ReferenceWorkbench({
                     className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[10px] text-[var(--lyco-sys-on-surface-variant)]"
                   >
                     {copiedField === "zh" ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
-                    复制
+                    {t(locale, "refCopyBtn")}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPrompt(analysis.prompt_zh)}
                     className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
-                    填入输入框
+                    {t(locale, "refFillPromptBtn")}
                   </button>
                 </div>
               </div>
@@ -596,7 +586,9 @@ export function ReferenceWorkbench({
 
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">English Prompt</span>
+                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+                  {t(locale, "refPromptEnLabel")}
+                </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -604,14 +596,14 @@ export function ReferenceWorkbench({
                     className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[10px] text-[var(--lyco-sys-on-surface-variant)]"
                   >
                     {copiedField === "en" ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
-                    复制
+                    {t(locale, "refCopyBtn")}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPrompt(analysis.prompt_en)}
                     className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
-                    填入英文词
+                    {t(locale, "refFillEnBtn")}
                   </button>
                 </div>
               </div>
@@ -624,19 +616,19 @@ export function ReferenceWorkbench({
               <div className="rounded-lg border border-[var(--lyco-sys-accent)]/40 bg-[var(--lyco-sys-accent-container)]/35 p-2.5">
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
-                    纯粹画风咒语（已剥离原人物，可直接换角色套用）
+                    {t(locale, "refReusableStyleLabel")}
                   </span>
                   <button
                     type="button"
                     onClick={() =>
                       applyPrompt(
-                        `[请在此替换你的新人物/新主体], ${analysis.reusable_style_prompt}`,
+                        `${t(locale, "refReplaceSubjectPrefix")}, ${analysis.reusable_style_prompt}`,
                         "style_transfer",
                       )
                     }
                     className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
-                    套用画风并换主体
+                    {t(locale, "refApplyStyleBtn")}
                   </button>
                 </div>
                 <p className="font-mono text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface)]">

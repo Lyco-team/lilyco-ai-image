@@ -30,6 +30,9 @@ for (let i = 0; i < tomlModels.length; i++) {
   assert.equal(m.upstream_model, t.upstream_model, `model[${i}].upstream_model drift`);
   assert.equal(m.points_cost, t.points_cost, `model[${i}].points_cost drift`);
   assert.equal(m.allow_bonus_points, t.allow_bonus_points, `model[${i}].allow_bonus_points drift`);
+  assert.ok(t.name_en && t.badge_en && t.tagline_en, `model[${i}] missing English fields in config/models.toml`);
+  assert.equal(m.badge_en, t.badge_en, `model[${i}].badge_en drift`);
+  assert.equal(m.tagline_en, t.tagline_en, `model[${i}].tagline_en drift`);
 }
 
 console.log(`Catalog parity OK: ${MODELS.length} models match config/models.toml`);

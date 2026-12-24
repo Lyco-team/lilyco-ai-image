@@ -1,12 +1,15 @@
 export interface ImageModel {
   id: string;
   name: string;
+  name_en?: string;
   provider: string;
   upstream_model: string;
   points_cost: number;
   allow_bonus_points: boolean;
   badge: string;
+  badge_en?: string;
   tagline: string;
+  tagline_en?: string;
   supports_img2img: boolean;
   max_batch: number;
 }
@@ -16,12 +19,15 @@ export interface AspectRatioOption {
   width: number;
   height: number;
   label: string;
+  label_en?: string;
 }
 
 export interface InspirationTemplate {
   id: string;
   title: string;
+  title_en?: string;
   category: string;
+  category_en?: string;
   model_id: string;
   aspect_ratio: string;
   accent: string;

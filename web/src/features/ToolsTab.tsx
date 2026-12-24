@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from "react";
 import { Download, Sliders, Upload } from "lucide-react";
+import { t, tf, type ResolvedLocale } from "../i18n";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
 type OutputFormat = "image/webp" | "image/jpeg" | "image/png";
@@ -10,7 +11,7 @@ function formatKb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function ToolsTab() {
+export function ToolsTab({ locale }: { locale: ResolvedLocale }) {
   const [srcName, setSrcName] = useState("");
   const [srcSize, setSrcSize] = useState(0);
   const [srcUrl, setSrcUrl] = useState("");
@@ -47,14 +48,14 @@ export function ToolsTab() {
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        setError("浏览器不支持 Canvas 导出");
+        setError(t(locale, "toolsErrCanvas"));
         return;
       }
       ctx.drawImage(img, 0, 0);
       canvas.toBlob(
         (blob) => {
           if (!blob) {
-            setError("导出失败，请换一种目标格式重试");
+            setError(t(locale, "toolsErrExport"));
             return;
           }
           setOutSize(blob.size);
@@ -64,7 +65,7 @@ export function ToolsTab() {
         quality / 100,
       );
     };
-    img.onerror = () => setError("无法读取该图片文件");
+    img.onerror = () => setError(t(locale, "toolsErrLoad"));
     img.src = srcUrl;
   }
 
@@ -80,10 +81,10 @@ export function ToolsTab() {
           </div>
           <div>
             <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
-              浏览器本地图片压缩与格式转换
+              {t(locale, "toolsTitle")}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              100% 本地 Canvas 处理，图片不上传服务器、不耗积分，支持 WebP / JPEG / PNG 极速互转。
+              {t(locale, "toolsSub")}
             </p>
           </div>
         </div>
@@ -91,7 +92,7 @@ export function ToolsTab() {
         <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-5 text-center transition hover:border-[var(--lyco-sys-accent)]">
           <Upload className="h-5 w-5 text-[var(--lyco-sys-accent)]" />
           <span className="text-sm font-medium text-[var(--lyco-sys-on-surface)]">
-            {srcName ? `${srcName}（${formatKb(srcSize)}）` : "点击选择图片（PNG / JPG / WebP）"}
+            {srcName ? `${srcName} (${formatKb(srcSize)})` : t(locale, "toolsSelectPrompt")}
           </span>
           <input type="file" accept="image/*" onChange={handleFile} className="sr-only" />
         </label>
@@ -99,7 +100,7 @@ export function ToolsTab() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor="tool-format" className="block text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              输出格式
+              {t(locale, "toolsFormatLabel")}
             </label>
             <select
               id="tool-format"
@@ -107,15 +108,15 @@ export function ToolsTab() {
               onChange={(e) => setFormat(e.target.value as OutputFormat)}
               className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] sm:text-sm"
             >
-              <option value="image/webp">WebP（体积最小）</option>
-              <option value="image/jpeg">JPEG（通用摄影）</option>
-              <option value="image/png">PNG（无损透明）</option>
+              <option value="image/webp">{t(locale, "toolsFmtWebp")}</option>
+              <option value="image/jpeg">{t(locale, "toolsFmtJpeg")}</option>
+              <option value="image/png">{t(locale, "toolsFmtPng")}</option>
             </select>
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="tool-quality" className="block text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              画质等级：{quality}%
+              {tf(locale, "toolsQualityLabel", { quality })}
             </label>
             <input
               id="tool-quality"
@@ -137,12 +138,14 @@ export function ToolsTab() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={handleConvert} disabled={!srcUrl}>
-            立即本地压缩转换
+            {t(locale, "toolsConvertBtn")}
           </Button>
           {outUrl && (
             <>
               <Badge tone="emerald">
-                输出 {formatKb(outSize)}（{savedPct >= 0 ? `减少 ${savedPct}%` : `增加 ${Math.abs(savedPct)}%`}）
+                {savedPct >= 0
+                  ? tf(locale, "toolsOutSaved", { size: formatKb(outSize), pct: savedPct })
+                  : tf(locale, "toolsOutGrown", { size: formatKb(outSize), pct: Math.abs(savedPct) })}
               </Badge>
               <a
                 href={outUrl}
@@ -150,7 +153,7 @@ export function ToolsTab() {
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-4 text-sm font-medium text-[var(--lyco-sys-on-surface)] hover:bg-[var(--lyco-sys-surface-container-high)]"
               >
                 <Download className="h-4 w-4" />
-                下载 .{ext}
+                {tf(locale, "toolsDownloadBtn", { ext })}
               </a>
             </>
           )}

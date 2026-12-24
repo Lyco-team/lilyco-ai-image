@@ -4,59 +4,74 @@
 [[models]]
 id = "nano-banana"
 name = "Nano Banana 3"
+name_en = "Nano Banana 3"
 provider = "gemini"
 upstream_model = "gemini-nano-banana-3"
 points_cost = 10
 allow_bonus_points = true
 badge = "Google 最新 · ¥1/张"
+badge_en = "Google Latest · 10 pts"
 tagline = "Google Vertex AI Nano Banana 3 原生直出，支持透明通道、风格复制、人物替换与精准空间控制"
+tagline_en = "Google Vertex AI Nano Banana 3 native output with alpha transparency, style copy, character swap & spatial control"
 supports_img2img = true
 max_batch = 4
 
 [[models]]
 id = "seedream-5-flash"
 name = "Seedream 5 Flash"
+name_en = "Seedream 5 Flash"
 provider = "gemini"
 upstream_model = "seedream-5-flash"
 points_cost = 10
 allow_bonus_points = true
 badge = "中文美学 · ¥1/张"
+badge_en = "Illustration · 10 pts"
 tagline = "中文提示词原生理解，插画与商业质感兼备、构图稳定"
+tagline_en = "Refined illustration & commercial aesthetic lighting with stable composition"
 supports_img2img = true
 max_batch = 4
 
 [[models]]
 id = "flux-pro"
 name = "Nano Banana Pro · 写实"
+name_en = "Nano Banana Pro · Photo"
 provider = "gemini"
 upstream_model = "gemini-3-pro-image"
 points_cost = 15
 allow_bonus_points = false
 badge = "Pro 旗舰"
+badge_en = "Pro Flagship"
 tagline = "Google Gemini 3 Pro Image 旗舰引擎，哈苏中画幅级写实人像与棚拍商业质感"
+tagline_en = "Google Gemini 3 Pro Image flagship engine for Hasselblad-grade photoreal portraits & commercial studio shoots"
 supports_img2img = true
 max_batch = 2
 
 [[models]]
 id = "gpt-image-1"
 name = "GPT Image / 精准排版"
+name_en = "GPT Image / Typography"
 provider = "gemini"
 upstream_model = "gemini-3-pro-image"
 points_cost = 20
 allow_bonus_points = false
 badge = "精准文字"
+badge_en = "Crisp Text"
 tagline = "强指令遵循与画面内中英文海报排版能力，支持参考图重绘"
+tagline_en = "Strict instruction adherence and sharp bilingual poster typography with reference-image editing"
 supports_img2img = true
 max_batch = 2
 
 [[models]]
 id = "anima-local"
 name = "Anima 二次元"
+name_en = "Anima Anime"
 provider = "gemini"
 upstream_model = "anima-v2"
 points_cost = 5
 allow_bonus_points = true
 badge = "¥0.5/张 · 超值"
+badge_en = "Best Value · 5 pts"
 tagline = "低门槛二次元插画模型，支持学习原画与换角立绘"
+tagline_en = "Budget-friendly anime illustration model supporting art study and character-swap portraits"
 supports_img2img = true
 max_batch = 4
