@@ -1,23 +1,25 @@
 import { useState } from "react";
 import { ArrowRight, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { imageApi } from "../api";
+import { t, tf, type MessageKey, type ResolvedLocale } from "../i18n";
 import type { AssistResult } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
-const STYLE_CHIPS = [
-  "二次元厚涂",
-  "赛博朋克霓虹",
-  "电影级摄影写实",
-  "吉卜力水彩绘本",
-  "极简商业海报",
-  "复古 16-bit 像素",
+const STYLE_CHIP_KEYS: MessageKey[] = [
+  "assistChip1",
+  "assistChip2",
+  "assistChip3",
+  "assistChip4",
+  "assistChip5",
+  "assistChip6",
 ];
 
 interface AssistTabProps {
+  locale: ResolvedLocale;
   onApplyToStudio: (result: AssistResult) => void;
 }
 
-export function AssistTab({ onApplyToStudio }: AssistTabProps) {
+export function AssistTab({ locale, onApplyToStudio }: AssistTabProps) {
   const [idea, setIdea] = useState("");
   const [styleHint, setStyleHint] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,7 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
       const data = await imageApi.assist(idea, styleHint);
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "扩写失败，请重试");
+      setError(err instanceof Error ? err.message : t(locale, "assistFailed"));
     } finally {
       setBusy(false);
     }
@@ -47,10 +49,10 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
           </div>
           <div>
             <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
-              AI 帮画 · 大白话秒变专业 Prompt
+              {t(locale, "assistTitle")}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              只需用中文说出想法，系统自动匹配最合适的模型、画面比例与光影细节。
+              {t(locale, "assistSub")}
             </p>
           </div>
         </div>
@@ -59,30 +61,31 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
           rows={3}
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
-          placeholder="例如：帮我画一张 16:9 的海边日落少女壁纸，暖色调水彩风格，远处有灯塔…"
-          aria-label="描述你想画的内容"
+          placeholder={t(locale, "assistPlaceholder")}
+          aria-label={t(locale, "assistAria")}
           className="w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-base text-[var(--lyco-sys-on-surface)] placeholder:text-[var(--lyco-sys-on-surface-variant)] sm:text-sm"
         />
 
         <div className="space-y-2">
           <span className="block text-xs text-[var(--lyco-sys-on-surface-variant)]">
-            叠加画风标签（可选）
+            {t(locale, "assistStyleLabel")}
           </span>
           <div className="flex flex-wrap gap-2">
-            {STYLE_CHIPS.map((chip) => {
-              const active = styleHint === chip;
+            {STYLE_CHIP_KEYS.map((key) => {
+              const label = t(locale, key);
+              const active = styleHint === label;
               return (
                 <button
-                  key={chip}
+                  key={key}
                   type="button"
-                  onClick={() => setStyleHint(active ? "" : chip)}
+                  onClick={() => setStyleHint(active ? "" : label)}
                   className={`min-h-10 rounded-full border px-3.5 text-xs font-medium transition ${
                     active
                       ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
                       : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-outline)] hover:text-[var(--lyco-sys-on-surface)]"
                   }`}
                 >
-                  {chip}
+                  {label}
                 </button>
               );
             })}
@@ -97,7 +100,7 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
 
         <Button onClick={() => void handleExpand()} disabled={busy || !idea.trim()} className="w-full sm:w-auto">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {busy ? "正在分析构图…" : "智能生成提示词与参数"}
+          {busy ? t(locale, "assistBusy") : t(locale, "assistSubmit")}
         </Button>
       </Card>
 
@@ -105,11 +108,11 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
         <Card className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[var(--lyco-sys-on-surface)]">
-              已为你整理好绘图方案
+              {t(locale, "assistResultTitle")}
             </h3>
             <div className="flex flex-wrap gap-1.5">
-              <Badge tone="emerald">推荐模型：{result.recommended_model}</Badge>
-              <Badge tone="indigo">比例：{result.aspect_ratio}</Badge>
+              <Badge tone="emerald">{tf(locale, "assistRecModel", { model: result.recommended_model })}</Badge>
+              <Badge tone="indigo">{tf(locale, "assistRecAspect", { aspect: result.aspect_ratio })}</Badge>
             </div>
           </div>
           <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">{result.summary}</p>
@@ -117,10 +120,11 @@ export function AssistTab({ onApplyToStudio }: AssistTabProps) {
             {result.prompt}
           </div>
           <div className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
-            负向词：<span className="font-mono text-[var(--lyco-sys-on-surface)]">{result.negative_prompt}</span>
+            {t(locale, "assistNegPrefix")}
+            <span className="font-mono text-[var(--lyco-sys-on-surface)]">{result.negative_prompt}</span>
           </div>
           <Button onClick={() => onApplyToStudio(result)}>
-            一键填入工作台去生成
+            {t(locale, "assistApplyBtn")}
             <ArrowRight className="h-4 w-4" />
           </Button>
         </Card>

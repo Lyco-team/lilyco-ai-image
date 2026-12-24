@@ -22,6 +22,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
+      - name: Verify TOML i18n parity & zero CJK in EN
+        run: node scripts/sync-i18n.mjs --check
+
       - name: Verify TOML catalog parity
         run: node scripts/check-catalog.mjs
 

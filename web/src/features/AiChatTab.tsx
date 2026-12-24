@@ -1,25 +1,55 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Check, Copy, Crown, KeyRound, Loader2, MessageSquare, Plus, Send, Sparkles, Trash2, Upload, Volume2 } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Copy,
+  Crown,
+  KeyRound,
+  Loader2,
+  MessageSquare,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+  Upload,
+  Volume2,
+} from "lucide-react";
 import { imageApi } from "../api";
+import { t, tf, type MessageKey, type ResolvedLocale } from "../i18n";
 import type { AccountProfile, AiApiKeyItem, ChatMessage } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
 interface AiChatTabProps {
+  locale: ResolvedLocale;
   profile: AccountProfile | null;
   onOpenLogin: () => void;
   onRefreshAccount: () => void;
 }
 
-const VOICES = [
-  { id: "alloy", label: "中文女声 · 自然 (WaveNet-A)" },
-  { id: "nova", label: "中文女声 · 知性 (WaveNet-D)" },
-  { id: "onyx", label: "中文男声 · 沉稳 (WaveNet-B)" },
-  { id: "echo", label: "中文男声 · 清晰 (WaveNet-C)" },
-  { id: "shimmer", label: "English Female (WaveNet-F)" },
+const VOICES: { id: string; labelKey: MessageKey }[] = [
+  { id: "alloy", labelKey: "chatVoiceAlloy" },
+  { id: "nova", labelKey: "chatVoiceNova" },
+  { id: "onyx", labelKey: "chatVoiceOnyx" },
+  { id: "echo", labelKey: "chatVoiceEcho" },
+  { id: "shimmer", labelKey: "chatVoiceShimmer" },
 ];
 
-export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabProps) {
-  const [model, setModel] = useState<"gemini-3-flash-preview" | "gemini-3.1-pro-preview">("gemini-3-flash-preview");
+type ChatModelId =
+  | "gemini-3-flash-preview"
+  | "gemini-3.8-flash"
+  | "gemini-4-hydrogen"
+  | "gemini-3.1-pro-preview";
+
+const CHAT_MODEL_BUTTONS: { id: ChatModelId; labelKey: MessageKey }[] = [
+  { id: "gemini-3-flash-preview", labelKey: "chatModelFlash" },
+  { id: "gemini-3.8-flash", labelKey: "chatModelFlash38" },
+  { id: "gemini-4-hydrogen", labelKey: "chatModelHydrogen" },
+  { id: "gemini-3.1-pro-preview", labelKey: "chatModelPro" },
+];
+
+export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: AiChatTabProps) {
+  const isEn = locale === "en";
+  const [model, setModel] = useState<ChatModelId>("gemini-3-flash-preview");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +77,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
       return;
     }
     if (file.size > 4 * 1024 * 1024) {
-      setError("漫画页图片请控制在 4MB 以内");
+      setError(t(locale, "refErrInvalidFile"));
       return;
     }
     setMangaBusy(true);
@@ -56,11 +86,11 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
     reader.onload = async () => {
       try {
         if (typeof reader.result !== "string") return;
-        const res = await imageApi.visionTranslate(reader.result, "zh-CN");
+        const res = await imageApi.visionTranslate(reader.result, isEn ? "en" : "zh-CN");
         setMangaResult({ summary: res.summary, bubbles: res.bubbles });
         onRefreshAccount();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "漫画页翻译失败");
+        setError(err instanceof Error ? err.message : t(locale, "genFailed"));
       } finally {
         setMangaBusy(false);
       }
@@ -92,7 +122,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
       const res = await imageApi.listApiKeys();
       setApiKeys(res.keys);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "生成 API Key 失败");
+      setError(err instanceof Error ? err.message : t(locale, "genFailed"));
     } finally {
       setKeyBusy(false);
     }
@@ -103,7 +133,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
       await imageApi.revokeApiKey(id);
       setApiKeys((prev) => prev.filter((k) => k.id !== id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "吊销 API Key 失败");
+      setError(err instanceof Error ? err.message : t(locale, "delFailed"));
     }
   }
 
@@ -132,7 +162,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
       setMessages([...nextHistory, { role: "assistant", content: res.reply, model: res.model }]);
       onRefreshAccount();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "AI 对话请求失败");
+      setError(err instanceof Error ? err.message : t(locale, "genFailed"));
     } finally {
       setBusy(false);
     }
@@ -156,7 +186,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
         void audioRef.current?.play().catch(() => {});
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "语音合成失败");
+      setError(err instanceof Error ? err.message : t(locale, "genFailed"));
     } finally {
       setTtsBusy(false);
     }
@@ -167,17 +197,25 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
           <Crown className="h-4 w-4 shrink-0 text-[var(--lyco-sys-accent)]" />
-          <strong>{mem?.label ?? "Google Vertex AI 权益"}</strong>
+          <strong>
+            {mem ? (isEn ? mem.label_en || mem.label : mem.label) : t(locale, "chatDefaultTier")}
+          </strong>
           {mem ? (
             <span className="text-[var(--lyco-sys-on-surface-variant)]">
-              Flash 剩余 {mem.daily_remaining.flash}/{mem.daily_limits.flash} · Pro 剩余{" "}
-              {mem.daily_remaining.pro}/{mem.daily_limits.pro} · 语音剩余{" "}
-              {mem.daily_remaining.tts}/{mem.daily_limits.tts} · 每日免费生图{" "}
-              {mem.daily_remaining.image_free}/{mem.daily_limits.image_free}
+              {tf(locale, "chatQuotaSummary", {
+                flashLeft: mem.daily_remaining.flash,
+                flashLimit: mem.daily_limits.flash,
+                proLeft: mem.daily_remaining.pro,
+                proLimit: mem.daily_limits.pro,
+                ttsLeft: mem.daily_remaining.tts,
+                ttsLimit: mem.daily_limits.tts,
+                imgLeft: mem.daily_remaining.image_free,
+                imgLimit: mem.daily_limits.image_free,
+              })}
             </span>
           ) : (
             <span className="text-[var(--lyco-sys-on-surface-variant)]">
-              登录后免费体验 Gemini 3 Flash + WaveNet 中文语音，开通 AI 会员解锁 Gemini 3.1 Pro 与每日免费生图
+              {t(locale, "chatGuestIntro")}
             </span>
           )}
         </div>
@@ -186,7 +224,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          {mem?.active ? "续费 / 升级 AI 会员 ↗" : "开通 AI 会员（¥19.9 起）↗"}
+          {mem?.active ? t(locale, "chatUpgradeActive") : t(locale, "chatUpgradeNew")}
         </a>
       </div>
 
@@ -194,34 +232,25 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
         <Card className="flex flex-col gap-4 p-4 sm:p-6 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={model === "gemini-3-flash-preview"}
-                onClick={() => setModel("gemini-3-flash-preview")}
-                className={`min-h-10 rounded-full border px-3.5 text-xs font-semibold transition ${
-                  model === "gemini-3-flash-preview"
-                    ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
-                    : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)]"
-                }`}
-              >
-                Gemini 3 Flash · 极速
-              </button>
-              <button
-                type="button"
-                aria-pressed={model === "gemini-3.1-pro-preview"}
-                onClick={() => setModel("gemini-3.1-pro-preview")}
-                className={`min-h-10 rounded-full border px-3.5 text-xs font-semibold transition ${
-                  model === "gemini-3.1-pro-preview"
-                    ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
-                    : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)]"
-                }`}
-              >
-                Gemini 3.1 Pro · 会员深度推理
-              </button>
+              {CHAT_MODEL_BUTTONS.map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  aria-pressed={model === btn.id}
+                  onClick={() => setModel(btn.id)}
+                  className={`min-h-10 rounded-full border px-3.5 text-xs font-semibold transition ${
+                    model === btn.id
+                      ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
+                      : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)]"
+                  }`}
+                >
+                  {t(locale, btn.labelKey)}
+                </button>
+              ))}
             </div>
             {messages.length > 0 && (
               <Button variant="secondary" onClick={() => setMessages([])} className="min-h-9 px-3 text-xs">
-                清空对话
+                {t(locale, "chatClearBtn")}
               </Button>
             )}
           </div>
@@ -230,10 +259,8 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
             {messages.length === 0 ? (
               <div className="flex h-[240px] flex-col items-center justify-center gap-2 text-center text-sm text-[var(--lyco-sys-on-surface-variant)]">
                 <MessageSquare className="h-7 w-7 text-[var(--lyco-sys-accent)]" />
-                <p className="font-medium text-[var(--lyco-sys-on-surface)]">Google Vertex AI 原生直连对话</p>
-                <p className="max-w-md text-xs">
-                  支持代码架构、文案润色、绘图分镜规划与中英翻译；每条回复均可一键调用 Google Cloud WaveNet 朗读。
-                </p>
+                <p className="font-medium text-[var(--lyco-sys-on-surface)]">{t(locale, "chatEmptyTitle")}</p>
+                <p className="max-w-md text-xs">{t(locale, "chatEmptyDesc")}</p>
               </div>
             ) : (
               messages.map((m, idx) => (
@@ -246,7 +273,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
-                    <span>{m.role === "user" ? "我" : m.model || "Gemini"}</span>
+                    <span>{m.role === "user" ? t(locale, "chatMe") : m.model || "Gemini"}</span>
                     {m.role === "assistant" && (
                       <button
                         type="button"
@@ -255,7 +282,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                         className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[11px] hover:bg-[var(--lyco-sys-surface-container)]"
                       >
                         <Volume2 className="h-3 w-3" />
-                        朗读
+                        {t(locale, "chatSpeakBtn")}
                       </button>
                     )}
                   </div>
@@ -275,7 +302,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                 href="https://lilyco42.top/#/memberships"
                 className="inline-flex min-h-9 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
               >
-                去升级 AI 会员 ↗
+                {t(locale, "chatUpgradeBtn")}
               </a>
             </div>
           )}
@@ -291,12 +318,12 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                   void handleSend();
                 }
               }}
-              placeholder="向 Gemini 3 Flash / 3.1 Pro 提问（Ctrl+Enter 发送）…"
+              placeholder={t(locale, "chatInputPlaceholder")}
               className="min-h-11 flex-1 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-base text-[var(--lyco-sys-on-surface)] sm:text-sm"
             />
             <Button onClick={() => void handleSend()} disabled={busy || !input.trim()} className="min-h-11 px-5">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              发送
+              {t(locale, "chatSendBtn")}
             </Button>
           </div>
         </Card>
@@ -306,28 +333,28 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-base font-semibold text-[var(--lyco-sys-on-surface)]">
                 <KeyRound className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
-                OpenAI 兼容 API Key
+                {t(locale, "chatApiKeyTitle")}
               </h2>
-              <Badge tone="indigo">/v1 直连</Badge>
+              <Badge tone="indigo">{t(locale, "chatApiKeyBadge")}</Badge>
             </div>
             <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-              直接填入 Cursor / Cherry Studio / ChatBox / OpenAI SDK，共享你的 AI 会员每日 Gemini 3 Flash、3.1 Pro 与 WaveNet 语音额度。
+              {t(locale, "chatApiKeyDesc")}
             </p>
             <div className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 py-2 font-mono text-[11px] text-[var(--lyco-sys-on-surface)]">
               Base URL: {baseUrl}
             </div>
             <details className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-3 py-2 text-xs">
               <summary className="cursor-pointer font-medium text-[var(--lyco-sys-on-surface)]">
-                快速接入示例（Cursor / OpenAI SDK / curl）
+                {t(locale, "chatQuickStartSummary")}
               </summary>
               <pre className="mt-2 overflow-x-auto rounded-lg bg-[var(--lyco-sys-surface-control)] p-2.5 font-mono text-[10.5px] leading-relaxed text-[var(--lyco-sys-on-surface)]">
 {`curl ${baseUrl}/chat/completions \\
   -H "Authorization: Bearer ${newKeySecret || "sk-lilyco-YOUR_KEY"}" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"gemini-3-flash-preview","messages":[{"role":"user","content":"你好"}]}'`}
+  -d '{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"Hello"}]}'`}
               </pre>
               <p className="mt-1.5 text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
-                支持接口：<code>/v1/chat/completions</code>（Flash &amp; 3.1 Pro）、<code>/v1/images/generations</code>（Nano Banana）、<code>/v1/audio/speech</code>（WaveNet MP3）、<code>/v1/embeddings</code>。
+                {t(locale, "chatQuickStartEndpoints")}
               </p>
             </details>
             <div className="flex gap-2">
@@ -335,25 +362,25 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                 type="text"
                 value={keyLabel}
                 onChange={(e) => setKeyLabel(e.target.value)}
-                placeholder="密钥备注（如 Cursor）"
+                placeholder={t(locale, "chatKeyLabelPlaceholder")}
                 className="min-h-10 min-w-0 flex-1 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-xs text-[var(--lyco-sys-on-surface)]"
               />
               <Button onClick={() => void handleCreateKey()} disabled={keyBusy} className="min-h-10 shrink-0 px-3 text-xs">
                 {keyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                签发 Key
+                {t(locale, "chatIssueKeyBtn")}
               </Button>
             </div>
             {newKeySecret && (
               <div className="space-y-1.5 rounded-xl border border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] p-3 text-xs">
                 <div className="font-semibold text-[var(--lyco-sys-on-accent-container)]">
-                  仅显示一次，请立即复制保存：
+                  {t(locale, "chatKeyOnceWarn")}
                 </div>
                 <div className="break-all font-mono text-[11px] text-[var(--lyco-sys-on-accent-container)]">
                   {newKeySecret}
                 </div>
                 <Button variant="secondary" onClick={() => handleCopy(newKeySecret)} className="min-h-8 px-2.5 text-xs">
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? "已复制" : "复制完整 Key"}
+                  {copied ? t(locale, "chatCopied") : t(locale, "chatCopyFullKey")}
                 </Button>
               </div>
             )}
@@ -367,12 +394,12 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                     <div className="min-w-0">
                       <div className="truncate font-medium text-[var(--lyco-sys-on-surface)]">{k.label}</div>
                       <div className="font-mono text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
-                        {k.key_prefix} · {k.req_count} 次调用
+                        {k.key_prefix} · {tf(locale, "chatReqCount", { count: k.req_count })}
                       </div>
                     </div>
                     <button
                       type="button"
-                      aria-label={`吊销 ${k.label}`}
+                      aria-label={tf(locale, "chatRevokeAria", { label: k.label })}
                       onClick={() => void handleRevokeKey(k.id)}
                       className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-error-bg)] hover:text-[var(--lyco-sys-error-fg)]"
                     >
@@ -386,15 +413,17 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
 
           <Card className="space-y-4 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">Google Cloud WaveNet 语音</h2>
-              <Badge tone="emerald">GCP 免费额度驱动</Badge>
+              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                {t(locale, "chatTtsTitle")}
+              </h2>
+              <Badge tone="emerald">{t(locale, "chatTtsBadge")}</Badge>
             </div>
             <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-              由 Google Cloud Text-to-Speech WaveNet 驱动，支持中文/英文高质量 MP3 语音合成与下载，AI 会员每日畅享 100–500 次免积分调用。
+              {t(locale, "chatTtsDesc")}
             </p>
             <div className="space-y-2">
               <label htmlFor="tts-voice" className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
-                音色选择
+                {t(locale, "chatTtsVoiceLabel")}
               </label>
               <select
                 id="tts-voice"
@@ -404,7 +433,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
               >
                 {VOICES.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.label}
+                    {t(locale, v.labelKey)}
                   </option>
                 ))}
               </select>
@@ -416,7 +445,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
               className="min-h-11 w-full"
             >
               {ttsBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
-              合成输入框文本为 MP3
+              {t(locale, "chatTtsSynthBtn")}
             </Button>
             {ttsUrl && (
               <div className="space-y-2 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-3">
@@ -426,7 +455,7 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                   download="lilyco-wavenet.mp3"
                   className="block text-center text-xs font-semibold text-[var(--lyco-sys-accent)] underline underline-offset-4"
                 >
-                  下载 MP3 音频
+                  {t(locale, "chatTtsDownload")}
                 </a>
               </div>
             )}
@@ -436,16 +465,20 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
             <div className="flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-base font-semibold text-[var(--lyco-sys-on-surface)]">
                 <BookOpen className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
-                漫画生肉 AI 气泡翻译
+                {t(locale, "chatMangaTitle")}
               </h2>
-              <Badge tone="emerald">Gemini 3 Vision</Badge>
+              <Badge tone="emerald">{t(locale, "chatMangaBadge")}</Badge>
             </div>
             <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-              上传任意日漫/英漫单页图片，3 秒按日漫阅读顺序抽取全部气泡并翻译为自然中文（同步集成于 moji.lilyco42.top）。
+              {t(locale, "chatMangaDesc")}
             </p>
             <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]">
-              {mangaBusy ? <Loader2 className="h-4 w-4 animate-spin text-[var(--lyco-sys-accent)]" /> : <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />}
-              {mangaBusy ? "正在识别并翻译漫画气泡…" : "上传漫画生肉页（PNG/JPG ≤ 4MB）"}
+              {mangaBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--lyco-sys-accent)]" />
+              ) : (
+                <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
+              )}
+              {mangaBusy ? t(locale, "chatMangaBusy") : t(locale, "chatMangaUpload")}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -457,9 +490,12 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
               <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-xs">
                 {mangaResult.summary && <p className="font-medium text-[var(--lyco-sys-accent)]">{mangaResult.summary}</p>}
                 {mangaResult.bubbles.map((b, idx) => (
-                  <div key={idx} className="border-t border-[var(--lyco-sys-outline-variant)] pt-1.5 first:border-t-0 first:pt-0">
+                  <div
+                    key={idx}
+                    className="border-t border-[var(--lyco-sys-outline-variant)] pt-1.5 first:border-t-0 first:pt-0"
+                  >
                     <div className="font-medium text-[var(--lyco-sys-on-surface)]">
-                      {idx + 1}. {b.speaker ? `【${b.speaker}】` : ""}
+                      {idx + 1}. {b.speaker ? `[${b.speaker}] ` : ""}
                       {b.translated}
                     </div>
                     {b.original && <div className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">{b.original}</div>}

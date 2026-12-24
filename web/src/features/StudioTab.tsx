@@ -1,5 +1,24 @@
 import { useState } from "react";
-import { BookOpen, Check, Copy, Crown, Download, Gift, Image as ImageIcon, KeyRound, Loader2, Palette, ScanSearch, ShoppingBag, Sparkles, UserCheck, UserRoundPen, Wallet, Wand2 } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Copy,
+  Crown,
+  Download,
+  Gift,
+  Image as ImageIcon,
+  KeyRound,
+  Loader2,
+  Palette,
+  ScanSearch,
+  ShoppingBag,
+  Sparkles,
+  UserCheck,
+  UserRoundPen,
+  Wallet,
+  Wand2,
+} from "lucide-react";
+import { t, tf, type MessageKey, type ResolvedLocale } from "../i18n";
 import { urlToImageDataUrl } from "../lib/imageFile";
 import type { AccountProfile, AspectRatioOption, ImageJob, ImageModel, ReferenceMode } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
@@ -29,12 +48,22 @@ export interface StudioActions {
   onOpenLogin: () => void;
 }
 
-const COMMERCIAL_SCENARIOS = [
+const COMMERCIAL_SCENARIOS: {
+  id: string;
+  badgeKey: MessageKey;
+  titleKey: MessageKey;
+  descKey: MessageKey;
+  modelId: string;
+  aspectRatio: string;
+  prompt: string;
+  negativePrompt: string;
+  icon: typeof ShoppingBag;
+}[] = [
   {
     id: "ecom-studio",
-    badge: "省 ¥2000 棚拍",
-    title: "电商商品场景大片",
-    desc: "上传手机实拍白底/桌面图，一键出亚马逊/小红书商业棚拍主图",
+    badgeKey: "scEcomBadge",
+    titleKey: "scEcomTitle",
+    descKey: "scEcomDesc",
     modelId: "nano-banana",
     aspectRatio: "4:3",
     prompt:
@@ -44,9 +73,9 @@ const COMMERCIAL_SCENARIOS = [
   },
   {
     id: "ip-headshot",
-    badge: "X / 职场爆款",
-    title: "个人 IP / 职场精修头像",
-    desc: "上传 1 张自拍，3 秒生成杂志级 LinkedIn / X 主页人像或赛博立绘",
+    badgeKey: "scHeadshotBadge",
+    titleKey: "scHeadshotTitle",
+    descKey: "scHeadshotDesc",
     modelId: "nano-banana",
     aspectRatio: "1:1",
     prompt:
@@ -56,9 +85,9 @@ const COMMERCIAL_SCENARIOS = [
   },
   {
     id: "poster-cover",
-    badge: "精准中英排版",
-    title: "爆款封面 / 活动海报",
-    desc: "小红书 / X Thread / B 站高点击率视觉封面与品牌卖点海报",
+    badgeKey: "scPosterBadge",
+    titleKey: "scPosterTitle",
+    descKey: "scPosterDesc",
     modelId: "gpt-image-1",
     aspectRatio: "3:4",
     prompt:
@@ -66,9 +95,10 @@ const COMMERCIAL_SCENARIOS = [
     negativePrompt: "misspelled text, messy layout, lowres, watermark",
     icon: Sparkles,
   },
-] as const;
+];
 
 interface StudioTabProps {
+  locale: ResolvedLocale;
   models: ImageModel[];
   aspectRatios: Record<string, AspectRatioOption>;
   draft: StudioDraft;
@@ -77,7 +107,8 @@ interface StudioTabProps {
   actions: StudioActions;
 }
 
-export function StudioTab({ models, aspectRatios, draft, profile, run, actions }: StudioTabProps) {
+export function StudioTab({ locale, models, aspectRatios, draft, profile, run, actions }: StudioTabProps) {
+  const isEn = locale === "en";
   const activeModel = models.find((m) => m.id === draft.modelId) ?? models[0];
   const freeLeft = profile ? Number(profile.free_trials_remaining ?? 0) : 2;
   const freeLimit = profile ? Number(profile.free_trial_limit ?? 2) : 2;
@@ -124,30 +155,42 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
           <Gift className="h-4 w-4 shrink-0 text-[var(--lyco-sys-accent)]" />
           {!profile ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
-              <strong>新账号免费送 {freeLimit} 张 Google Nano Banana 正版原图</strong>
-              <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 后续限时 ¥1/张（微信/支付宝按张充）</span>
+              <strong>{tf(locale, "studioGuestLead", { count: freeLimit })}</strong>
+              <span className="text-[var(--lyco-sys-on-surface-variant)]">{t(locale, "studioGuestSub")}</span>
             </span>
           ) : memberFreeLeft > 0 && mem ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
               <Crown className="mr-1 inline h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-              <strong>{mem.label} · 今日免费生图剩余 {memberFreeLeft}/{mem.daily_limits.image_free} 张</strong>
-              <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 超额享 {Math.round(memberDiscount * 10)} 折积分</span>
+              <strong>
+                {tf(locale, "studioMemberLead", {
+                  tier: isEn ? mem.label_en || mem.label : mem.label,
+                  left: memberFreeLeft,
+                  limit: mem.daily_limits.image_free,
+                })}
+              </strong>
+              <span className="text-[var(--lyco-sys-on-surface-variant)]">
+                {tf(locale, "studioMemberSub", {
+                  discount: isEn ? Math.round(memberDiscount * 100) : Math.round(memberDiscount * 10),
+                })}
+              </span>
             </span>
           ) : freeLeft > 0 ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
-              <strong>免费体验剩余 {freeLeft}/{freeLimit} 张</strong>
-              <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 本次 Google Nano Banana 实图直出 0 积分</span>
+              <strong>{tf(locale, "studioTrialLead", { left: freeLeft, limit: freeLimit })}</strong>
+              <span className="text-[var(--lyco-sys-on-surface-variant)]">{t(locale, "studioTrialSub")}</span>
             </span>
           ) : (
             <span className="text-[var(--lyco-sys-on-surface)]">
-              <strong>Google Nano Banana 限时 5 折 ¥1/张</strong>
-              <span className="text-[var(--lyco-sys-on-surface-variant)]"> · 当前余额 {profile.points} 积分（10 积分 = ¥1）</span>
+              <strong>{t(locale, "studioBalanceLead")}</strong>
+              <span className="text-[var(--lyco-sys-on-surface-variant)]">
+                {tf(locale, "studioBalanceSub", { points: profile.points.toLocaleString(locale) })}
+              </span>
             </span>
           )}
         </div>
         {!profile ? (
           <Button variant="primary" onClick={actions.onOpenLogin} className="min-h-9 px-3.5 text-xs">
-            登录领 2 张免费额度
+            {t(locale, "studioLoginGiftBtn")}
           </Button>
         ) : (
           <a
@@ -155,7 +198,7 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
             className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
           >
             <Wallet className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-            微信 / 支付宝充值 ↗
+            {t(locale, "studioTopupBtn")}
           </a>
         )}
       </div>
@@ -180,11 +223,13 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
                   <Icon className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                  {sc.title}
+                  {t(locale, sc.titleKey)}
                 </span>
-                <Badge tone="emerald">{sc.badge}</Badge>
+                <Badge tone="emerald">{t(locale, sc.badgeKey)}</Badge>
               </div>
-              <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">{sc.desc}</p>
+              <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+                {t(locale, sc.descKey)}
+              </p>
             </button>
           );
         })}
@@ -196,12 +241,12 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
               <KeyRound className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-              漫画译页 &amp; `/v1` API
+              {t(locale, "scMangaTitle")}
             </span>
-            <Badge tone="indigo">Gemini 3</Badge>
+            <Badge tone="indigo">{t(locale, "scMangaBadge")}</Badge>
           </div>
           <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-            上传生肉漫画页 3 秒出气泡翻译，或签发 OpenAI 兼容 Key 接入 Cursor
+            {t(locale, "scMangaDesc")}
           </p>
         </button>
       </div>
@@ -210,7 +255,8 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
         <div className="flex flex-wrap items-center gap-2 text-[var(--lyco-sys-on-surface)]">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--lyco-sys-accent)]" />
           <span>
-            <strong>限时 8 折券码 X20</strong>：AI Go 月卡折后仅 <strong>¥15.9</strong>（含每日 3 张免费 Nano Banana + 80 次 Gemini 3 Flash + 10 次 3.1 Pro + 100 次语音）
+            <strong>{t(locale, "promoX20Lead")}</strong>
+            {t(locale, "promoX20Desc")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -220,252 +266,264 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
             className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] px-2.5 text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]"
           >
             {copiedCode ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
-            {copiedCode ? "已复制 X20" : "复制 X20"}
+            {copiedCode ? t(locale, "promoCopiedX20") : t(locale, "promoCopyX20")}
           </button>
           <a
             href="https://lilyco42.top/#/memberships"
             className="inline-flex min-h-8 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-[11px] font-semibold text-[var(--lyco-sys-on-primary)]"
           >
-            立即开通 ↗
+            {t(locale, "promoSubscribeNow")}
           </a>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <Card className="space-y-5 p-4 sm:p-6 lg:col-span-7">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">模型选择</h2>
-            <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
-              支持通用实付积分，Anima 二次元优先使用赠送积分
-            </p>
+        <Card className="space-y-5 p-4 sm:p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                {t(locale, "studioModelTitle")}
+              </h2>
+              <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
+                {t(locale, "studioModelSub")}
+              </p>
+            </div>
+            <Button variant="secondary" onClick={actions.onOpenAssist} className="min-h-10 px-3.5 text-xs">
+              <Wand2 className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+              {t(locale, "studioAssistBtn")}
+            </Button>
           </div>
-          <Button variant="secondary" onClick={actions.onOpenAssist} className="min-h-10 px-3.5 text-xs">
-            <Wand2 className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-            不会写词？用 AI 帮画
-          </Button>
-        </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {models.map((m) => {
-            const selected = m.id === draft.modelId;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => actions.onUpdateDraft({ modelId: m.id })}
-                className={`flex min-h-11 flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition ${
-                  selected
-                    ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)]"
-                    : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] hover:border-[var(--lyco-sys-outline)]"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="font-semibold text-[var(--lyco-sys-on-surface)]">{m.name}</span>
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone={m.allow_bonus_points ? "emerald" : "indigo"}>{m.badge}</Badge>
-                    <Badge tone="amber">{m.points_cost} 积分</Badge>
-                  </div>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-                  {m.tagline}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-2">
-          <label
-            htmlFor="studio-prompt"
-            className="block text-sm font-medium text-[var(--lyco-sys-on-surface)]"
-          >
-            画面描述（Prompt）
-          </label>
-          <textarea
-            id="studio-prompt"
-            rows={4}
-            value={draft.prompt}
-            onChange={(e) => actions.onUpdateDraft({ prompt: e.target.value })}
-            placeholder="描述主体、场景、光影、画风与镜头，例如：赛博雨夜里的白发少女，撑着透明雨伞，霓虹倒影，电影感体积光…"
-            className="w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-base text-[var(--lyco-sys-on-surface)] transition placeholder:text-[var(--lyco-sys-on-surface-variant)] sm:text-sm"
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label
-            htmlFor="studio-neg"
-            className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]"
-          >
-            负向排除词（可选）
-          </label>
-          <input
-            id="studio-neg"
-            type="text"
-            value={draft.negativePrompt}
-            onChange={(e) => actions.onUpdateDraft({ negativePrompt: e.target.value })}
-            placeholder="lowres, blurry, extra fingers, watermark"
-            className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] placeholder:text-[var(--lyco-sys-on-surface-variant)] sm:text-sm"
-          />
-        </div>
-
-        <ReferenceWorkbench
-          referenceImage={draft.referenceImage || ""}
-          subjectImage={draft.subjectImage || ""}
-          referenceMode={draft.referenceMode}
-          profile={profile}
-          aspectKeys={Object.keys(aspectRatios)}
-          onChange={(patch) => actions.onUpdateDraft(patch)}
-          onOpenLogin={actions.onOpenLogin}
-          reverseTrigger={reverseTrigger}
-        />
-
-        <div className="space-y-2">
-          <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
-            画面比例
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(aspectRatios).map(([key, cfg]) => {
-              const active = key === draft.aspectRatio;
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {models.map((m) => {
+              const selected = m.id === draft.modelId;
+              const modelName = isEn ? m.name_en || m.name : m.name;
+              const modelBadge = isEn ? m.badge_en || m.badge : m.badge;
+              const modelTagline = isEn ? m.tagline_en || m.tagline : m.tagline;
               return (
                 <button
-                  key={key}
+                  key={m.id}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => actions.onUpdateDraft({ aspectRatio: key })}
-                  className={`min-h-10 rounded-full border px-3.5 text-xs font-medium transition ${
-                    active
-                      ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
-                      : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-outline)] hover:text-[var(--lyco-sys-on-surface)]"
+                  aria-pressed={selected}
+                  onClick={() => actions.onUpdateDraft({ modelId: m.id })}
+                  className={`flex min-h-11 flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition ${
+                    selected
+                      ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)]"
+                      : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] hover:border-[var(--lyco-sys-outline)]"
                   }`}
                 >
-                  {cfg.label}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-semibold text-[var(--lyco-sys-on-surface)]">{modelName}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone={m.allow_bonus_points ? "emerald" : "indigo"}>{modelBadge}</Badge>
+                      <Badge tone="amber">
+                        {m.points_cost} {t(locale, "studioPtsUnit")}
+                      </Badge>
+                    </div>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+                    {modelTagline}
+                  </p>
                 </button>
               );
             })}
           </div>
-        </div>
 
-        {run.error && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--lyco-sys-error-bg)] px-3.5 py-2.5 text-sm text-[var(--lyco-sys-error-fg)]"
-          >
-            <span>{run.error}</span>
-            {run.error.includes("积分不足") && (
-              <a
-                href="https://lilyco42.top/#/wallet"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                立即充值 ↗
-              </a>
-            )}
-          </div>
-        )}
-
-        <Button
-          onClick={actions.onGenerate}
-          disabled={run.busy || !canSubmit}
-          className="w-full min-h-12 text-base"
-        >
-          {run.busy ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              正在绘制中…
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-4 w-4" />
-              {memberFreeLeft > 0
-                ? `AI 会员免费生成 · 今日剩余 ${memberFreeLeft} 张`
-                : isFreeNext
-                  ? `免费生成 · 剩余 ${freeLeft} 次体验`
-                  : `开始生成${activeModel ? ` · ${effectiveCost} 积分` : ""}`}
-            </>
-          )}
-        </Button>
-      </Card>
-
-      <Card className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">生成预览</h2>
-            {run.latestJob && (
-              <Badge tone={run.latestJob.mode === "live" ? "emerald" : "amber"}>
-                {run.latestJob.mode === "live" ? "实图输出" : "预览模式"}
-              </Badge>
-            )}
+          <div className="space-y-2">
+            <label
+              htmlFor="studio-prompt"
+              className="block text-sm font-medium text-[var(--lyco-sys-on-surface)]"
+            >
+              {t(locale, "studioPromptLabel")}
+            </label>
+            <textarea
+              id="studio-prompt"
+              rows={4}
+              value={draft.prompt}
+              onChange={(e) => actions.onUpdateDraft({ prompt: e.target.value })}
+              placeholder={t(locale, "studioPromptPlaceholder")}
+              className="w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-base text-[var(--lyco-sys-on-surface)] transition placeholder:text-[var(--lyco-sys-on-surface-variant)] sm:text-sm"
+            />
           </div>
 
-          {run.latestJob ? (
-            <div className="space-y-3">
-              <div className="overflow-hidden rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)]">
-                <img
-                  src={run.latestJob.image_url}
-                  alt={run.latestJob.prompt}
-                  className="max-h-[460px] w-full object-contain"
-                />
-              </div>
-              <p className="line-clamp-3 text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-                {run.latestJob.prompt}
-              </p>
-              <div className="flex flex-wrap gap-2">
+          <div className="space-y-2">
+            <label
+              htmlFor="studio-neg"
+              className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]"
+            >
+              {t(locale, "studioNegLabel")}
+            </label>
+            <input
+              id="studio-neg"
+              type="text"
+              value={draft.negativePrompt}
+              onChange={(e) => actions.onUpdateDraft({ negativePrompt: e.target.value })}
+              placeholder="lowres, blurry, extra fingers, watermark"
+              className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] placeholder:text-[var(--lyco-sys-on-surface-variant)] sm:text-sm"
+            />
+          </div>
+
+          <ReferenceWorkbench
+            locale={locale}
+            referenceImage={draft.referenceImage || ""}
+            subjectImage={draft.subjectImage || ""}
+            referenceMode={draft.referenceMode}
+            profile={profile}
+            aspectKeys={Object.keys(aspectRatios)}
+            onChange={(patch) => actions.onUpdateDraft(patch)}
+            onOpenLogin={actions.onOpenLogin}
+            reverseTrigger={reverseTrigger}
+          />
+
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
+              {t(locale, "studioAspectLabel")}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(aspectRatios).map(([key, cfg]) => {
+                const active = key === draft.aspectRatio;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => actions.onUpdateDraft({ aspectRatio: key })}
+                    className={`min-h-10 rounded-full border px-3.5 text-xs font-medium transition ${
+                      active
+                        ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
+                        : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-outline)] hover:text-[var(--lyco-sys-on-surface)]"
+                    }`}
+                  >
+                    {isEn ? cfg.label_en || key : cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {run.error && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--lyco-sys-error-bg)] px-3.5 py-2.5 text-sm text-[var(--lyco-sys-error-fg)]"
+            >
+              <span>{run.error}</span>
+              {(run.error.includes("积分不足") || run.error.toLowerCase().includes("insufficient")) && (
                 <a
-                  href={run.latestJob.image_url}
-                  download={`${run.latestJob.id}.png`}
-                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
+                  href="https://lilyco42.top/#/wallet"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  下载原图
+                  <Wallet className="h-3.5 w-3.5" />
+                  {t(locale, "studioTopupNow")}
                 </a>
-                <button
-                  type="button"
-                  disabled={previewBusy}
-                  onClick={() => void sendPreviewToSlot(1, false)}
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
-                >
-                  <Palette className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                  设为原画/画风
-                </button>
-                <button
-                  type="button"
-                  disabled={previewBusy}
-                  onClick={() => void sendPreviewToSlot(2, false)}
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
-                >
-                  <UserRoundPen className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                  设为新人物
-                </button>
-                <button
-                  type="button"
-                  disabled={previewBusy}
-                  onClick={() => void sendPreviewToSlot(1, true)}
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
-                >
-                  <ScanSearch className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                  反推提示词
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-accent)]">
-                <ImageIcon className="h-6 w-6" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-[var(--lyco-sys-on-surface)]">
-                  输入提示词即可开始创作
-                </p>
-                <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
-                  生成记录会自动存入你的个人作品画廊，也可先去「灵感模板」一键做同款。
-                </p>
-              </div>
+              )}
             </div>
           )}
-        </div>
-      </Card>
+
+          <Button
+            onClick={actions.onGenerate}
+            disabled={run.busy || !canSubmit}
+            className="w-full min-h-12 text-base"
+          >
+            {run.busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {t(locale, "studioGenerating")}
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4" />
+                {memberFreeLeft > 0
+                  ? tf(locale, "studioGenMemberFree", { left: memberFreeLeft })
+                  : isFreeNext
+                    ? tf(locale, "studioGenTrialFree", { left: freeLeft })
+                    : activeModel
+                      ? tf(locale, "studioGenCost", { cost: effectiveCost })
+                      : t(locale, "studioGenPlain")}
+              </>
+            )}
+          </Button>
+        </Card>
+
+        <Card className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                {t(locale, "studioPreviewTitle")}
+              </h2>
+              {run.latestJob && (
+                <Badge tone={run.latestJob.mode === "live" ? "emerald" : "amber"}>
+                  {run.latestJob.mode === "live" ? t(locale, "studioModeLive") : t(locale, "studioModePreview")}
+                </Badge>
+              )}
+            </div>
+
+            {run.latestJob ? (
+              <div className="space-y-3">
+                <div className="overflow-hidden rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)]">
+                  <img
+                    src={run.latestJob.image_url}
+                    alt={run.latestJob.prompt}
+                    className="max-h-[460px] w-full object-contain"
+                  />
+                </div>
+                <p className="line-clamp-3 text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+                  {run.latestJob.prompt}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={run.latestJob.image_url}
+                    download={`${run.latestJob.id}.png`}
+                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {t(locale, "studioDownloadOriginal")}
+                  </a>
+                  <button
+                    type="button"
+                    disabled={previewBusy}
+                    onClick={() => void sendPreviewToSlot(1, false)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                    {t(locale, "studioSetAsStyle")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={previewBusy}
+                    onClick={() => void sendPreviewToSlot(2, false)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                  >
+                    <UserRoundPen className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                    {t(locale, "studioSetAsSubject")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={previewBusy}
+                    onClick={() => void sendPreviewToSlot(1, true)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)]"
+                  >
+                    <ScanSearch className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                    {t(locale, "studioReverseThis")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-6 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-accent)]">
+                  <ImageIcon className="h-6 w-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-[var(--lyco-sys-on-surface)]">
+                    {t(locale, "studioEmptyTitle")}
+                  </p>
+                  <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
+                    {t(locale, "studioEmptyDesc")}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
       </div>
     </div>
   );

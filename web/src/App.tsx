@@ -447,6 +447,7 @@ export default function App() {
       >
         {tab === "studio" && catalog && (
           <StudioTab
+            locale={locale}
             models={catalog.models}
             aspectRatios={catalog.aspect_ratios}
             draft={draft}
@@ -463,23 +464,25 @@ export default function App() {
         )}
         {tab === "chat" && (
           <AiChatTab
+            locale={locale}
             profile={profile}
             onOpenLogin={() => setLoginOpen(true)}
             onRefreshAccount={() => void refreshAccount()}
           />
         )}
-        {tab === "assist" && <AssistTab onApplyToStudio={handleApplyAssist} />}
+        {tab === "assist" && <AssistTab locale={locale} onApplyToStudio={handleApplyAssist} />}
         {tab === "templates" && catalog && (
-          <TemplatesTab templates={catalog.templates} onUseTemplate={handleUseTemplate} />
+          <TemplatesTab locale={locale} templates={catalog.templates} onUseTemplate={handleUseTemplate} />
         )}
         {tab === "gallery" && (
           <GalleryTab
+            locale={locale}
             jobs={jobs}
             onDelete={(id) => void handleDeleteJob(id)}
             onReusePrompt={handleReuseJob}
           />
         )}
-        {tab === "tools" && <ToolsTab />}
+        {tab === "tools" && <ToolsTab locale={locale} />}
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-4 text-xs text-[var(--lyco-sys-on-surface-variant)]">

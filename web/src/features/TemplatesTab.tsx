@@ -1,35 +1,43 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
+import { t, type ResolvedLocale } from "../i18n";
 import type { InspirationTemplate } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
 interface TemplatesTabProps {
+  locale: ResolvedLocale;
   templates: InspirationTemplate[];
   onUseTemplate: (tpl: InspirationTemplate) => void;
 }
 
-export function TemplatesTab({ templates, onUseTemplate }: TemplatesTabProps) {
-  const categories = ["全部", ...Array.from(new Set(templates.map((t) => t.category)))];
-  const [cat, setCat] = useState("全部");
-  const visible = cat === "全部" ? templates : templates.filter((t) => t.category === cat);
+export function TemplatesTab({ locale, templates, onUseTemplate }: TemplatesTabProps) {
+  const isEn = locale === "en";
+  const allKey = "__all__";
+  const categoryItems = Array.from(
+    new Map(
+      templates.map((tpl) => [tpl.category, isEn ? tpl.category_en || tpl.category : tpl.category]),
+    ).entries(),
+  );
+  const [cat, setCat] = useState(allKey);
+  const visible = cat === allKey ? templates : templates.filter((tpl) => tpl.category === cat);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {categories.map((item) => {
-          const active = item === cat;
+        {([[allKey, t(locale, "tplAll")], ...categoryItems] as [string, string][]).map(([key, label]) => {
+          const active = key === cat;
           return (
             <button
-              key={item}
+              key={key}
               type="button"
-              onClick={() => setCat(item)}
+              onClick={() => setCat(key)}
               className={`min-h-10 rounded-full border px-4 text-xs font-medium transition ${
                 active
                   ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-on-accent-container)]"
                   : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] text-[var(--lyco-sys-on-surface-variant)] hover:border-[var(--lyco-sys-outline)] hover:text-[var(--lyco-sys-on-surface)]"
               }`}
             >
-              {item}
+              {label}
             </button>
           );
         })}
@@ -42,13 +50,15 @@ export function TemplatesTab({ templates, onUseTemplate }: TemplatesTabProps) {
               <div className={`flex h-28 flex-col justify-between bg-gradient-to-br ${tpl.accent} p-4`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
-                    {tpl.category}
+                    {isEn ? tpl.category_en || tpl.category : tpl.category}
                   </span>
                   <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
                     {tpl.aspect_ratio}
                   </span>
                 </div>
-                <h3 className="text-base font-semibold text-white drop-shadow-xs">{tpl.title}</h3>
+                <h3 className="text-base font-semibold text-white drop-shadow-xs">
+                  {isEn ? tpl.title_en || tpl.title : tpl.title}
+                </h3>
               </div>
               <div className="p-4">
                 <p className="line-clamp-3 font-mono text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
@@ -62,7 +72,7 @@ export function TemplatesTab({ templates, onUseTemplate }: TemplatesTabProps) {
               </Badge>
               <Button variant="secondary" onClick={() => onUseTemplate(tpl)} className="min-h-10 px-3.5 text-xs">
                 <Sparkles className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                做同款
+                {t(locale, "tplUseBtn")}
               </Button>
             </div>
           </Card>
