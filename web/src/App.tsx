@@ -448,6 +448,7 @@ export default function App() {
               onUpdateDraft: updateDraft,
               onGenerate: () => void handleGenerate(),
               onOpenAssist: () => selectTab("assist"),
+              onOpenChat: () => selectTab("chat"),
               onOpenLogin: () => setLoginOpen(true),
             }}
           />

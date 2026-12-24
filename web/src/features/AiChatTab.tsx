@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Crown, KeyRound, Loader2, MessageSquare, Plus, Send, Sparkles, Trash2, Volume2 } from "lucide-react";
+import { BookOpen, Check, Copy, Crown, KeyRound, Loader2, MessageSquare, Plus, Send, Sparkles, Trash2, Upload, Volume2 } from "lucide-react";
 import { imageApi } from "../api";
 import type { AccountProfile, AiApiKeyItem, ChatMessage } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
@@ -34,6 +34,39 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
   const [newKeySecret, setNewKeySecret] = useState<string | null>(null);
   const [keyBusy, setKeyBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [mangaBusy, setMangaBusy] = useState(false);
+  const [mangaResult, setMangaResult] = useState<{
+    summary: string;
+    bubbles: { speaker: string; original: string; translated: string }[];
+  } | null>(null);
+
+  async function handleMangaUpload(file: File | undefined) {
+    if (!file || mangaBusy) return;
+    if (!profile) {
+      onOpenLogin();
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setError("漫画页图片请控制在 4MB 以内");
+      return;
+    }
+    setMangaBusy(true);
+    setError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        if (typeof reader.result !== "string") return;
+        const res = await imageApi.visionTranslate(reader.result, "zh-CN");
+        setMangaResult({ summary: res.summary, bubbles: res.bubbles });
+        onRefreshAccount();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "漫画页翻译失败");
+      } finally {
+        setMangaBusy(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   useEffect(() => {
     if (!profile) {
@@ -395,6 +428,43 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
                 >
                   下载 MP3 音频
                 </a>
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-3 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                <BookOpen className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
+                漫画生肉 AI 气泡翻译
+              </h2>
+              <Badge tone="emerald">Gemini 3 Vision</Badge>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              上传任意日漫/英漫单页图片，3 秒按日漫阅读顺序抽取全部气泡并翻译为自然中文（同步集成于 moji.lilyco42.top）。
+            </p>
+            <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]">
+              {mangaBusy ? <Loader2 className="h-4 w-4 animate-spin text-[var(--lyco-sys-accent)]" /> : <Upload className="h-4 w-4 text-[var(--lyco-sys-accent)]" />}
+              {mangaBusy ? "正在识别并翻译漫画气泡…" : "上传漫画生肉页（PNG/JPG ≤ 4MB）"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                onChange={(e) => void handleMangaUpload(e.target.files?.[0])}
+              />
+            </label>
+            {mangaResult && (
+              <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-3 text-xs">
+                {mangaResult.summary && <p className="font-medium text-[var(--lyco-sys-accent)]">{mangaResult.summary}</p>}
+                {mangaResult.bubbles.map((b, idx) => (
+                  <div key={idx} className="border-t border-[var(--lyco-sys-outline-variant)] pt-1.5 first:border-t-0 first:pt-0">
+                    <div className="font-medium text-[var(--lyco-sys-on-surface)]">
+                      {idx + 1}. {b.speaker ? `【${b.speaker}】` : ""}
+                      {b.translated}
+                    </div>
+                    {b.original && <div className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">{b.original}</div>}
+                  </div>
+                ))}
               </div>
             )}
           </Card>
