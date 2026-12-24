@@ -1,4 +1,5 @@
-import { Crown, Download, Gift, Image as ImageIcon, Loader2, Sparkles, Upload, Wallet, Wand2, X } from "lucide-react";
+import { useState } from "react";
+import { BookOpen, Check, Copy, Crown, Download, Gift, Image as ImageIcon, KeyRound, Loader2, ShoppingBag, Sparkles, Upload, UserCheck, Wallet, Wand2, X } from "lucide-react";
 import type { AccountProfile, AspectRatioOption, ImageJob, ImageModel } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
@@ -20,8 +21,48 @@ export interface StudioActions {
   onUpdateDraft: (patch: Partial<StudioDraft>) => void;
   onGenerate: () => void;
   onOpenAssist: () => void;
+  onOpenChat: () => void;
   onOpenLogin: () => void;
 }
+
+const COMMERCIAL_SCENARIOS = [
+  {
+    id: "ecom-studio",
+    badge: "省 ¥2000 棚拍",
+    title: "电商商品场景大片",
+    desc: "上传手机实拍白底/桌面图，一键出亚马逊/小红书商业棚拍主图",
+    modelId: "nano-banana",
+    aspectRatio: "4:3",
+    prompt:
+      "Preserve the exact product shape, logo, and label from the reference photo; place it on a warm travertine stone pedestal with soft golden-hour sunlight, subtle water caustics, minimalist luxury editorial e-commerce photography, Hasselblad medium format, ultra sharp commercial finish",
+    negativePrompt: "distorted logo, unreadable text, cluttered background, lowres, watermark",
+    icon: ShoppingBag,
+  },
+  {
+    id: "ip-headshot",
+    badge: "X / 职场爆款",
+    title: "个人 IP / 职场精修头像",
+    desc: "上传 1 张自拍，3 秒生成杂志级 LinkedIn / X 主页人像或赛博立绘",
+    modelId: "nano-banana",
+    aspectRatio: "1:1",
+    prompt:
+      "Preserve facial identity from the reference photo; clean modern editorial studio headshot, soft natural rim lighting, dark minimalist architectural studio background, 85mm f/1.8 shallow depth of field, authentic skin texture, high-trust founder portrait",
+    negativePrompt: "plastic skin, distorted face, extra fingers, watermark, text, blurry",
+    icon: UserCheck,
+  },
+  {
+    id: "poster-cover",
+    badge: "精准中英排版",
+    title: "爆款封面 / 活动海报",
+    desc: "小红书 / X Thread / B 站高点击率视觉封面与品牌卖点海报",
+    modelId: "gpt-image-1",
+    aspectRatio: "3:4",
+    prompt:
+      "Modern Swiss editorial promotional poster design with bold clean typography, frosted emerald glass geometric accent on deep obsidian textured paper, dramatic studio spotlight, high-contrast layout ready for social media cover",
+    negativePrompt: "misspelled text, messy layout, lowres, watermark",
+    icon: Sparkles,
+  },
+] as const;
 
 interface StudioTabProps {
   models: ImageModel[];
@@ -41,6 +82,13 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
   const memberDiscount = mem ? mem.image_discount : 1.0;
   const effectiveCost = activeModel ? Math.max(1, Math.round(activeModel.points_cost * memberDiscount)) : 10;
   const isFreeNext = Boolean(profile && (memberFreeLeft > 0 || freeLeft > 0));
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  function copyPromoCode() {
+    void navigator.clipboard?.writeText("X20");
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  }
 
   function handleRefUpload(file: File | undefined) {
     if (!file) return;
@@ -95,6 +143,77 @@ export function StudioTab({ models, aspectRatios, draft, profile, run, actions }
             微信 / 支付宝充值 ↗
           </a>
         )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {COMMERCIAL_SCENARIOS.map((sc) => {
+          const Icon = sc.icon;
+          return (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() =>
+                actions.onUpdateDraft({
+                  modelId: sc.modelId,
+                  aspectRatio: sc.aspectRatio,
+                  prompt: sc.prompt,
+                  negativePrompt: sc.negativePrompt,
+                })
+              }
+              className="flex min-h-11 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-3.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
+                  <Icon className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+                  {sc.title}
+                </span>
+                <Badge tone="emerald">{sc.badge}</Badge>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">{sc.desc}</p>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={actions.onOpenChat}
+          className="flex min-h-11 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-3.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
+              <KeyRound className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
+              漫画译页 &amp; `/v1` API
+            </span>
+            <Badge tone="indigo">Gemini 3</Badge>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+            上传生肉漫画页 3 秒出气泡翻译，或签发 OpenAI 兼容 Key 接入 Cursor
+          </p>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--lyco-sys-accent)]/35 bg-[var(--lyco-sys-accent-container)]/50 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[var(--lyco-sys-on-surface)]">
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--lyco-sys-accent)]" />
+          <span>
+            <strong>限时 8 折券码 X20</strong>：AI Go 月卡折后仅 <strong>¥15.9</strong>（含每日 3 张免费 Nano Banana + 80 次 Gemini 3 Flash + 10 次 3.1 Pro + 100 次语音）
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={copyPromoCode}
+            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] px-2.5 text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]"
+          >
+            {copiedCode ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
+            {copiedCode ? "已复制 X20" : "复制 X20"}
+          </button>
+          <a
+            href="https://lilyco42.top/#/memberships"
+            className="inline-flex min-h-8 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-[11px] font-semibold text-[var(--lyco-sys-on-primary)]"
+          >
+            立即开通 ↗
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

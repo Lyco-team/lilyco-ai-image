@@ -347,6 +347,37 @@ export const imageApi = {
     if (!resp.ok) throw new Error("吊销失败");
   },
 
+  async visionTranslate(
+    imageDataUrl: string,
+    target = "zh-CN",
+  ): Promise<{
+    summary: string;
+    bubbles: { speaker: string; original: string; translated: string }[];
+    cached?: boolean;
+  }> {
+    const resp = await fetch("/api/v1/ai/vision-translate", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ image_data_url: imageDataUrl, target }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+      summary?: string;
+      bubbles?: { speaker: string; original: string; translated: string }[];
+      cached?: boolean;
+    };
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? `漫画页翻译失败（HTTP ${resp.status}）`);
+    }
+    return {
+      summary: data.summary ?? "",
+      bubbles: Array.isArray(data.bubbles) ? data.bubbles : [],
+      cached: data.cached,
+    };
+  },
+
   async listJobs(): Promise<ImageJob[]> {
     const resp = await fetch("/api/v1/image/jobs", {
       headers: authHeaders(),
