@@ -34,9 +34,28 @@ export function openapiDocument(origin = "https://draw.lilyco42.top") {
             prompt: { type: "string", minLength: 1, maxLength: 2000 },
             negative_prompt: { type: "string", maxLength: 600 },
             reference_image: { type: "string", description: "Optional base64 data:image/* URL for native Img2Img editing" },
+            reference_images: {
+              type: "array",
+              maxItems: 3,
+              items: { type: "string" },
+              description: "Up to 3 base64 data:image/* URLs (e.g. [baseStyleImage, replacementCharacterImage])",
+            },
+            reference_mode: {
+              type: "string",
+              enum: ["img2img", "style_transfer", "character_swap", "art_study"],
+              default: "img2img",
+            },
             model_id: { type: "string", enum: modelIds, default: "nano-banana" },
             aspect_ratio: { type: "string", enum: aspectKeys, default: "1:1" },
             idempotency_key: { type: "string", maxLength: 64 },
+          },
+        },
+        ReversePromptRequest: {
+          type: "object",
+          required: ["image_data_url"],
+          properties: {
+            image_data_url: { type: "string", description: "Base64 data:image/* URL to analyze" },
+            mode: { type: "string", enum: ["full", "style", "swap"], default: "full" },
           },
         },
         ChatRequest: {
@@ -232,6 +251,18 @@ export function openapiDocument(origin = "https://draw.lilyco42.top") {
           responses: { "200": { description: "Expanded prompt suggestion" } },
         },
       },
+      "/api/v1/image/reverse-prompt": {
+        post: {
+          operationId: "reversePrompt",
+          summary: "Reverse-engineer prompts, extract reusable style DNA, and generate art-study notes from an uploaded image via Gemini 3 Flash Vision",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ReversePromptRequest" } } },
+          },
+          responses: { "200": { description: "Bilingual prompts, style DNA, and art-study takeaways" } },
+        },
+      },
       "/api/v1/image/generate": {
         post: {
           operationId: "generateImage",
@@ -294,7 +325,8 @@ export function llmsTxt(origin = "https://draw.lilyco42.top") {
 - \`POST ${origin}/v1/chat/completions\`, \`POST ${origin}/v1/images/generations\`, \`POST ${origin}/v1/audio/speech\`, \`POST ${origin}/v1/embeddings\`: Standard OpenAI API endpoints for Cursor / Cherry Studio / OpenAI SDK.
 - \`POST ${origin}/api/v1/ai/translate\` & \`POST ${origin}/api/v1/ai/vision-translate\`: Edge-cached GCP Translation & Gemini 3 Flash manga bubble translation.
 - \`POST ${origin}/api/v1/image/assist\`: Expand a short idea into an optimized prompt.
-- \`POST ${origin}/api/v1/image/generate\`: Generate an image (supports \`reference_image\` Img2Img and \`idempotency_key\`).
+- \`POST ${origin}/api/v1/image/reverse-prompt\`: Reverse-engineer bilingual prompts, style DNA, and art-study takeaways from an image.
+- \`POST ${origin}/api/v1/image/generate\`: Generate an image (supports multi-image \`reference_images\`, \`reference_mode\` for style transfer & character swap, and \`idempotency_key\`).
 - \`GET ${origin}/api/v1/image/jobs\`: List user's generated images.
 - \`DELETE ${origin}/api/v1/image/jobs/{id}\`: Delete an image job.
 

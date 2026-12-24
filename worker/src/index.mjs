@@ -19,6 +19,7 @@ import {
   embeddingsUpstream,
   expandPromptWithAssist,
   generateImageUpstream,
+  reversePromptFromImage,
   synthesizeSpeechUpstream,
   translateUpstream,
 } from "./upstream.mjs";
@@ -29,7 +30,21 @@ const CHAT_MODELS = [
     name: "Gemini 3 Flash",
     tier_required: "free",
     counter: "flash_calls",
-    tagline: "Google Vertex AI 极速多模态对话与代码助手",
+    tagline: "Google Vertex AI 极速多模态对话与视觉分析",
+  },
+  {
+    id: "gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
+    tier_required: "free",
+    counter: "flash_calls",
+    tagline: "Google 新一代高智商 Flash，工程与长程推理全面升级",
+  },
+  {
+    id: "gemini-4-hydrogen",
+    name: "Gemini 4 Hydrogen",
+    tier_required: "go",
+    counter: "pro_calls",
+    tagline: "Google Gemini 4 新一代前沿模型，代码与多模态知识推理（AI 会员专享）",
   },
   {
     id: "gemini-3.1-pro-preview",
@@ -114,10 +129,14 @@ async function handleOpenAiV1(request, env, pathname) {
       {
         object: "list",
         data: [
+          { id: "gemini-4-hydrogen", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "gemini-3.8-flash", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "gemini-3-flash-preview", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "gemini-3.1-pro-preview", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "gpt-4o-mini", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
           { id: "gpt-4o", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
+          { id: "gemini-nano-banana-3", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "gemini-3-pro-image", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "gemini-2.5-flash-image", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "nano-banana", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
           { id: "dall-e-3", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
@@ -142,8 +161,14 @@ async function handleOpenAiV1(request, env, pathname) {
       return openaiError("messages must be a non-empty array", 400, "invalid_request_error", "invalid_messages", cors);
     }
     const reqModel = String(body?.model || "gemini-3-flash-preview").trim();
-    const isPro = reqModel.includes("pro") || reqModel === "gpt-4o";
-    const targetModel = isPro ? "gemini-3.1-pro-preview" : "gemini-3-flash-preview";
+    const isPro = reqModel.includes("pro") || reqModel.includes("hydrogen") || reqModel === "gpt-4o";
+    const targetModel = reqModel.includes("hydrogen")
+      ? "gemini-4-hydrogen"
+      : reqModel.includes("3.8")
+        ? "gemini-3.8-flash"
+        : isPro
+          ? "gemini-3.1-pro-preview"
+          : "gemini-3-flash-preview";
     const limit = isPro ? membership.pro_daily : membership.flash_daily;
     const used = isPro ? usage.pro_calls : usage.flash_calls;
     if (used >= limit) {
@@ -534,8 +559,14 @@ async function handleAiChat(request, env) {
     return json({ ok: false, code: "E_MESSAGES", message: "请提供 1–40 条对话消息" }, 400);
   }
   const reqModel = String(body?.model || "gemini-3-flash-preview").trim();
-  const isPro = reqModel.includes("pro");
-  const targetModel = isPro ? "gemini-3.1-pro-preview" : "gemini-3-flash-preview";
+  const isPro = reqModel.includes("pro") || reqModel.includes("hydrogen");
+  const targetModel = reqModel.includes("hydrogen")
+    ? "gemini-4-hydrogen"
+    : reqModel.includes("3.8")
+      ? "gemini-3.8-flash"
+      : isPro
+        ? "gemini-3.1-pro-preview"
+        : "gemini-3-flash-preview";
 
   const ts = nowSec();
   const membership = await resolveAiMembership(env, user.id, ts);
@@ -648,6 +679,84 @@ async function handleAiTts(request, env) {
   });
 }
 
+const VALID_REFERENCE_MODES = new Set(["img2img", "style_transfer", "character_swap", "art_study"]);
+
+function normalizeReferenceImages(body) {
+  const list = [];
+  if (Array.isArray(body?.reference_images)) {
+    for (const item of body.reference_images.slice(0, 3)) {
+      const s = typeof item === "string" ? item.trim() : String(item?.data_url ?? "").trim();
+      if (s) list.push(s);
+    }
+  } else if (body?.reference_image) {
+    const s = String(body.reference_image).trim();
+    if (s) list.push(s);
+  }
+  return list;
+}
+
+async function handleReversePrompt(request, env) {
+  const user = await resolveUser(request, env);
+  if (!user) {
+    return json(
+      { ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号后再使用反推提示词与学习原画" },
+      401,
+    );
+  }
+  const body = await readJson(request);
+  const imageDataUrl = String(body?.image_data_url || body?.reference_image || "").trim();
+  if (!imageDataUrl.startsWith("data:image/") || imageDataUrl.length > 6 * 1024 * 1024) {
+    return json({ ok: false, code: "E_IMAGE", message: "请上传 4MB 以内的有效图片（PNG/JPG/WebP）" }, 400);
+  }
+  const mode = ["full", "style", "swap"].includes(String(body?.mode || "")) ? String(body.mode) : "full";
+
+  let cacheKeyReq = null;
+  const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  if (edgeCache) {
+    const keyBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`rev|${mode}|${imageDataUrl}`));
+    const keyHex = [...new Uint8Array(keyBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    cacheKeyReq = new Request(`https://reverse-prompt-cache.lilyco42.internal/${keyHex}`);
+    const hit = await edgeCache.match(cacheKeyReq);
+    if (hit) {
+      const hitData = await hit.json();
+      return json({ ...hitData, cached: true });
+    }
+  }
+
+  const ts = nowSec();
+  const [membership, usage] = await Promise.all([
+    resolveAiMembership(env, user.id, ts),
+    readDailyAiUsage(env, user.id),
+  ]);
+  if (usage.flash_calls >= membership.flash_daily) {
+    return json(
+      {
+        ok: false,
+        code: "E_QUOTA",
+        message: `今日 AI 视觉分析额度已用完（${usage.flash_calls}/${membership.flash_daily}），升级 AI 会员最高享 1000 次/日`,
+        upgrade_url: "https://lilyco42.top/#/memberships",
+      },
+      402,
+    );
+  }
+
+  const result = await reversePromptFromImage({ imageDataUrl, mode, env });
+  await incrementDailyAiUsage(env, user.id, "flash_calls", ts);
+
+  const payload = { ok: true, mode, ...result, cached: false };
+  if (edgeCache && cacheKeyReq && result.source !== "builtin-fallback") {
+    await edgeCache
+      .put(
+        cacheKeyReq,
+        new Response(JSON.stringify(payload), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" },
+        }),
+      )
+      .catch(() => {});
+  }
+  return json(payload);
+}
+
 async function handleGenerate(request, env) {
   const user = await resolveUser(request, env);
   if (!user) {
@@ -655,18 +764,31 @@ async function handleGenerate(request, env) {
   }
 
   const body = await readJson(request);
-  const prompt = String(body?.prompt ?? "").trim();
+  const rawPrompt = String(body?.prompt ?? "").trim();
   const negativePrompt = String(body?.negative_prompt ?? "").trim().slice(0, 600);
-  const referenceImage = String(body?.reference_image ?? "").trim();
+  const referenceImages = normalizeReferenceImages(body);
+  const referenceImage = referenceImages[0] || "";
+  const rawRefMode = String(body?.reference_mode ?? "img2img").trim();
+  const referenceMode = VALID_REFERENCE_MODES.has(rawRefMode) ? rawRefMode : "img2img";
   const modelId = String(body?.model_id ?? "nano-banana").trim();
   const aspectKey = String(body?.aspect_ratio ?? "1:1").trim();
   const idempotencyKey = String(body?.idempotency_key ?? "").trim().slice(0, 64);
 
+  const prompt =
+    rawPrompt ||
+    (referenceImages.length >= 2 && referenceMode === "character_swap"
+      ? "保持图1原画的画风、光影、构图与场景，将原人物自然替换为图2的角色"
+      : referenceImages.length >= 2 && referenceMode === "style_transfer"
+        ? "完全复制图1的画风、笔触与色彩光影，重绘图2的主体与构图"
+        : "");
+
   if (!prompt || prompt.length > 2000) {
     return json({ ok: false, code: "E_PROMPT", message: "提示词不能为空且不能超过 2000 字符" }, 400);
   }
-  if (referenceImage && (!referenceImage.startsWith("data:image/") || referenceImage.length > 6 * 1024 * 1024)) {
-    return json({ ok: false, code: "E_REF_IMAGE", message: "参考图须为 4MB 以内的 PNG/JPEG/WebP 图片" }, 400);
+  for (const ref of referenceImages) {
+    if (!ref.startsWith("data:image/") || ref.length > 6 * 1024 * 1024) {
+      return json({ ok: false, code: "E_REF_IMAGE", message: "参考图须为 4MB 以内的 PNG/JPEG/WebP 图片" }, 400);
+    }
   }
   const model = MODEL_BY_ID.get(modelId);
   if (!model) {
@@ -716,6 +838,8 @@ async function handleGenerate(request, env) {
     prompt,
     negativePrompt,
     referenceImage,
+    referenceImages,
+    referenceMode,
     aspect: { key: aspectKey, ...aspectCfg },
     env,
   });
@@ -1102,6 +1226,17 @@ export async function handleRequest(request, env = {}) {
     }
     const result = await expandPromptWithAssist(idea, body?.style_hint, env);
     return json({ ok: true, ...result });
+  }
+
+  if (pathname === "/api/v1/image/reverse-prompt" && request.method === "POST") {
+    try {
+      return await handleReversePrompt(request, env);
+    } catch (err) {
+      return json(
+        { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "反推提示词失败，请稍后重试" },
+        502,
+      );
+    }
   }
 
   if (pathname === "/api/v1/image/generate" && request.method === "POST") {

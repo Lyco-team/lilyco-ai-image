@@ -98,6 +98,9 @@ export default function App() {
     aspectRatio: "3:4",
     prompt: "",
     negativePrompt: "lowres, blurry, extra fingers, watermark",
+    referenceImage: "",
+    subjectImage: "",
+    referenceMode: "img2img",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +173,10 @@ export default function App() {
   );
 
   const handleGenerate = useCallback(async () => {
-    if (!draft.prompt.trim() || busy) return;
+    const refs = [draft.referenceImage, draft.subjectImage].filter((x): x is string => Boolean(x));
+    const canAutoPrompt =
+      refs.length >= 2 && (draft.referenceMode === "character_swap" || draft.referenceMode === "style_transfer");
+    if ((!draft.prompt.trim() && !canAutoPrompt) || busy) return;
     if (!profile) {
       setLoginOpen(true);
       return;
@@ -182,7 +188,9 @@ export default function App() {
       const job = await imageApi.generate({
         prompt: draft.prompt.trim(),
         negative_prompt: draft.negativePrompt.trim(),
-        reference_image: draft.referenceImage || undefined,
+        reference_image: refs[0] || undefined,
+        reference_images: refs.length > 0 ? refs : undefined,
+        reference_mode: refs.length > 0 ? draft.referenceMode : undefined,
         model_id: draft.modelId,
         aspect_ratio: draft.aspectRatio,
         idempotency_key: crypto.randomUUID(),

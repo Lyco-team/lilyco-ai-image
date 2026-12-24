@@ -44,6 +44,31 @@ export interface ImageJob {
   created_at: number;
 }
 
+export type ReferenceMode = "img2img" | "style_transfer" | "character_swap" | "art_study";
+
+export interface StyleDna {
+  art_style: string;
+  brushwork_medium: string;
+  color_palette: string;
+  lighting: string;
+  composition_camera: string;
+  subject_breakdown: string;
+}
+
+export interface ReversePromptResult {
+  mode: string;
+  prompt_zh: string;
+  prompt_en: string;
+  negative_prompt: string;
+  recommended_model: string;
+  aspect_ratio: string;
+  reusable_style_prompt: string;
+  style_dna: StyleDna;
+  study_notes: string[];
+  source: string;
+  cached?: boolean;
+}
+
 export interface AssistResult {
   prompt: string;
   negative_prompt: string;

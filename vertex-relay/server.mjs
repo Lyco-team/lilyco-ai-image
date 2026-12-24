@@ -3,15 +3,41 @@ import crypto from "node:crypto";
 
 const PORT = Number(process.env.PORT || 8080);
 const GCP_PROJECT = process.env.GCP_PROJECT || "project-f29a64c9-3ee2-474a-bb1";
-const VERTEX_IMAGE_MODEL = process.env.VERTEX_MODEL || "gemini-2.5-flash-image";
+const VERTEX_IMAGE_MODEL = process.env.VERTEX_MODEL || "gemini-nano-banana-3";
+const VERTEX_PRO_IMAGE_MODEL = process.env.VERTEX_PRO_IMAGE_MODEL || "gemini-3-pro-image";
 const VERTEX_FLASH_MODEL = process.env.VERTEX_FLASH_MODEL || "gemini-3-flash-preview";
 const VERTEX_PRO_MODEL = process.env.VERTEX_PRO_MODEL || "gemini-3.1-pro-preview";
 const VERTEX_EMBED_MODEL = process.env.VERTEX_EMBED_MODEL || "gemini-embedding-001";
 const RELAY_SECRET = String(process.env.RELAY_SECRET || "").trim();
 
 const VALID_ASPECTS = new Set(["1:1", "3:4", "4:3", "16:9", "9:16"]);
+const IMAGE_MODEL_MAP = {
+  "nano-banana": VERTEX_IMAGE_MODEL,
+  "nano-banana-3": "gemini-nano-banana-3",
+  "gemini-nano-banana-3": "gemini-nano-banana-3",
+  "nano-banana-2.1": "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2.1": "gemini-nano-banana-2.1",
+  "nano-banana-2": "gemini-3.1-flash-image",
+  "gemini-3.1-flash-image": "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image": "gemini-3.1-flash-lite-image",
+  "nano-banana-pro": VERTEX_PRO_IMAGE_MODEL,
+  "gemini-3-pro-image": VERTEX_PRO_IMAGE_MODEL,
+  "gemini-2.5-flash-image": "gemini-2.5-flash-image",
+  "seedream-5-flash": VERTEX_IMAGE_MODEL,
+  "flux-pro": VERTEX_PRO_IMAGE_MODEL,
+  "flux-1.1-pro": VERTEX_PRO_IMAGE_MODEL,
+  "gpt-image-1": VERTEX_PRO_IMAGE_MODEL,
+  "anima-local": VERTEX_IMAGE_MODEL,
+  "anima-v2": VERTEX_IMAGE_MODEL,
+};
+
 const STYLE_PREFIX = {
   "nano-banana": "",
+  "gemini-nano-banana-3": "",
+  "gemini-nano-banana-2.1": "",
+  "gemini-3.1-flash-image": "",
+  "gemini-3.1-flash-lite-image": "",
+  "gemini-3-pro-image": "",
   "gemini-2.5-flash-image": "",
   "gemini-2.5-flash-image-preview": "",
   "seedream-5-flash": "Clean refined illustration and aesthetic lighting, natural harmony: ",
@@ -25,13 +51,17 @@ const STYLE_PREFIX = {
 const CHAT_MODEL_MAP = {
   "gemini-3-flash-preview": VERTEX_FLASH_MODEL,
   "gemini-3-flash": VERTEX_FLASH_MODEL,
+  "gemini-3.8-flash": "gemini-3.8-flash",
+  "gemini-flash-latest": "gemini-3.8-flash",
+  "gemini-3.5-flash-lite": "gemini-3.5-flash-lite",
   "lilyco-fast": VERTEX_FLASH_MODEL,
   "gpt-4o-mini": VERTEX_FLASH_MODEL,
   flash: VERTEX_FLASH_MODEL,
+  "gemini-4-hydrogen": "gemini-4-hydrogen",
   "gemini-3.1-pro-preview": VERTEX_PRO_MODEL,
   "gemini-3.1-pro": VERTEX_PRO_MODEL,
   "lilyco-pro": VERTEX_PRO_MODEL,
-  "gpt-4o": VERTEX_PRO_MODEL,
+  "gpt-4o": "gemini-4-hydrogen",
   pro: VERTEX_PRO_MODEL,
 };
 
@@ -300,47 +330,116 @@ async function handleChatCompletions(req, res) {
 }
 
 async function handleImageGenerations(req, res) {
-  const body = await readBody(req);
+  const body = await readBody(req, 16 * 1024 * 1024);
   const rawPrompt = String(body?.prompt || "").trim();
   if (!rawPrompt || rawPrompt.length > 2500) {
     return sendJson(res, 400, { error: "invalid prompt" });
   }
   const neg = String(body?.negative_prompt || "").trim();
-  const prefix = STYLE_PREFIX[String(body?.model || "")] || "";
+  const refMode = String(body?.reference_mode || "img2img").trim();
+  const preserveRefStyle = refMode === "style_transfer" || refMode === "character_swap";
+  const prefix = preserveRefStyle ? "" : STYLE_PREFIX[String(body?.model || "")] || "";
   const fullPrompt = neg ? `${prefix}${rawPrompt}\n\nAvoid: ${neg}` : `${prefix}${rawPrompt}`;
   const aspectRatio = resolveAspectRatio(body);
 
-  const parts = [];
-  if (body?.reference_image) {
-    const parsedRef = parseDataUrl(body.reference_image);
+  const rawRefs = [];
+  if (Array.isArray(body?.reference_images) && body.reference_images.length > 0) {
+    for (const item of body.reference_images.slice(0, 3)) {
+      const dataUrl = typeof item === "string" ? item : item?.data_url || item?.url;
+      if (dataUrl) rawRefs.push(String(dataUrl));
+    }
+  } else if (body?.reference_image) {
+    rawRefs.push(String(body.reference_image));
+  }
+
+  const parsedRefs = [];
+  for (const dataUrl of rawRefs) {
+    const parsedRef = parseDataUrl(dataUrl);
     if (!parsedRef) {
       return sendJson(res, 400, { error: "reference_image must be a valid base64 data:image/* URL" });
     }
-    parts.push({ inlineData: parsedRef });
+    parsedRefs.push(parsedRef);
   }
-  parts.push({ text: fullPrompt });
+
+  const parts = [];
+  let directive = "";
+  if (parsedRefs.length === 1) {
+    parts.push({ inlineData: parsedRefs[0] });
+    if (refMode === "style_transfer") {
+      directive =
+        "STYLE TRANSFER & ART STUDY: Strictly replicate the exact visual art style, brushwork, line weight, color palette, shading technique, lighting atmosphere, and rendering texture of the reference image above. Render the new subject/scene described below in that exact copied style:\n";
+    } else if (refMode === "character_swap") {
+      directive =
+        "CHARACTER REPLACEMENT: Keep the exact art style, brushwork, color palette, lighting, camera angle, background environment, and composition of the reference image above, but replace the person/character with the new character described below:\n";
+    } else if (refMode === "art_study") {
+      directive =
+        "ART STUDY VARIATION: Learn and inherit the composition balance, color harmony, lighting language, and artistic technique of the reference artwork above, creating a refined new artwork guided by:\n";
+    }
+  } else if (parsedRefs.length >= 2) {
+    if (refMode === "character_swap") {
+      parts.push(
+        { text: "IMAGE 1 (Base Artwork: defines the target art style, scene, lighting, camera framing, and pose):" },
+        { inlineData: parsedRefs[0] },
+        { text: "IMAGE 2 (Replacement Character: defines the new character's face, hairstyle, identity, and outfit):" },
+        { inlineData: parsedRefs[1] },
+      );
+      directive =
+        "MULTI-IMAGE CHARACTER SWAP: Seamlessly replace the person/character in IMAGE 1 with the character from IMAGE 2. Strictly preserve IMAGE 1's art style, brushwork, color grading, lighting, background scene, and pose, while faithfully rendering IMAGE 2's character identity in IMAGE 1's artistic style. Additional instructions:\n";
+    } else if (refMode === "style_transfer") {
+      parts.push(
+        { text: "IMAGE 1 (Style Reference: defines the art style, brushwork, medium, texture, and color palette):" },
+        { inlineData: parsedRefs[0] },
+        { text: "IMAGE 2 (Subject/Content Reference: defines the person/object/composition to redraw):" },
+        { inlineData: parsedRefs[1] },
+      );
+      directive =
+        "MULTI-IMAGE STYLE TRANSFER: Redraw the subject and composition from IMAGE 2 completely in the exact visual art style, brushwork, rendering medium, texture, and color palette of IMAGE 1. Additional instructions:\n";
+    } else {
+      parsedRefs.forEach((ref, idx) => {
+        parts.push({ text: `REFERENCE IMAGE ${idx + 1}:` }, { inlineData: ref });
+      });
+      directive =
+        "MULTI-IMAGE SYNTHESIS: Combine visual elements from the reference images above cohesively according to the prompt:\n";
+    }
+  }
+  parts.push({ text: `${directive}${fullPrompt}` });
 
   const accessToken = await getAccessToken();
-  const endpoint = `https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT}/locations/global/publishers/google/models/${VERTEX_IMAGE_MODEL}:generateContent`;
-  const vResp = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        responseModalities: ["IMAGE"],
-        imageConfig: { aspectRatio },
-      },
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
+  const reqImageModel = String(body?.model || "").trim();
+  const primaryImageModel = IMAGE_MODEL_MAP[reqImageModel] || VERTEX_IMAGE_MODEL;
+  const candidateModels =
+    primaryImageModel !== VERTEX_IMAGE_MODEL ? [primaryImageModel, VERTEX_IMAGE_MODEL] : [primaryImageModel];
 
-  if (!vResp.ok) {
-    const errText = await vResp.text().catch(() => "");
-    return sendJson(res, 502, { error: `Vertex Image HTTP ${vResp.status}: ${errText.slice(0, 240)}` });
+  let vResp = null;
+  let lastErr = "";
+  let usedModel = primaryImageModel;
+  for (const targetImageModel of candidateModels) {
+    usedModel = targetImageModel;
+    const endpoint = `https://aiplatform.googleapis.com/v1/projects/${GCP_PROJECT}/locations/global/publishers/google/models/${targetImageModel}:generateContent`;
+    vResp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          imageConfig: { aspectRatio },
+        },
+      }),
+      signal: AbortSignal.timeout(55_000),
+    });
+    if (vResp.ok) break;
+    lastErr = await vResp.text().catch(() => "");
+    if (vResp.status < 500 && vResp.status !== 429 && vResp.status !== 404) break;
+  }
+
+  if (!vResp || !vResp.ok) {
+    return sendJson(res, 502, {
+      error: `Vertex Image (${usedModel}) HTTP ${vResp?.status || 502}: ${lastErr.slice(0, 240)}`,
+    });
   }
 
   const vData = await vResp.json();
@@ -528,9 +627,13 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           object: "list",
           data: [
+            { id: "gemini-4-hydrogen", object: "model", created: now, owned_by: "google-vertex" },
+            { id: "gemini-3.8-flash", object: "model", created: now, owned_by: "google-vertex" },
             { id: VERTEX_FLASH_MODEL, object: "model", created: now, owned_by: "google-vertex" },
             { id: VERTEX_PRO_MODEL, object: "model", created: now, owned_by: "google-vertex" },
             { id: VERTEX_IMAGE_MODEL, object: "model", created: now, owned_by: "google-vertex" },
+            { id: VERTEX_PRO_IMAGE_MODEL, object: "model", created: now, owned_by: "google-vertex" },
+            { id: "gemini-nano-banana-2.1", object: "model", created: now, owned_by: "google-vertex" },
             { id: VERTEX_EMBED_MODEL, object: "model", created: now, owned_by: "google-vertex" },
             { id: "tts-1", object: "model", created: now, owned_by: "google-cloud-tts-free" },
           ],

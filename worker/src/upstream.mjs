@@ -294,11 +294,115 @@ async function runWorkersAiFallback(model, prompt, aspect, env) {
   throw new Error("Cloudflare Workers AI 未返回有效图像数据");
 }
 
+export async function reversePromptFromImage({ imageDataUrl, mode = "full", env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  const focusNote =
+    mode === "style"
+      ? "Prioritize dissecting the visual art style, brushwork, rendering medium, color grading, and lighting into a reusable style-only prompt with the original character removed."
+      : mode === "swap"
+        ? "Identify the exact art style, scene, pose, and lighting to preserve, plus clearly describe the replaceable subject slot so the user can swap characters seamlessly."
+        : "Provide both a faithful full recreation prompt (Chinese and English) and a deep art-study breakdown with a reusable style-only prompt.";
+
+  if (apiKey && base) {
+    const resp = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: env.LLM_MODEL || "gemini-3-flash-preview",
+        response_format: { type: "json_object" },
+        max_tokens: 1800,
+        messages: [
+          {
+            role: "system",
+            content:
+              'You are a master art director and AI prompt reverse-engineer. Analyze the uploaded artwork/photo carefully and return STRICT JSON only with keys: {"prompt_zh":"完整精准的中文画面描述提示词（含主体、动作、服饰、场景、光影、画风、镜头）","prompt_en":"detailed faithful English prompt ready for image generation","negative_prompt":"tailored negative prompt","recommended_model":"nano-banana|seedream-5-flash|flux-pro|gpt-image-1|anima-local","aspect_ratio":"1:1|3:4|4:3|16:9|9:16","reusable_style_prompt":"ONLY the art style, medium, brushwork, lighting, color palette, and rendering texture with the original character/subject removed, so it can be applied to any new character","style_dna":{"art_style":"画风类型（如日系厚涂/新海诚光影/胶片写实等）","brushwork_medium":"笔触与媒介质感","color_palette":"主色调与配色规律","lighting":"布光方向、对比度与氛围","composition_camera":"构图法则、景别与机位焦段","subject_breakdown":"原图人物/主体特征与姿态拆解"},"study_notes":["原画学习要点1","原画学习要点2","原画学习要点3"]}. Write style_dna values and study_notes in concise, insightful Chinese.',
+          },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: `${focusNote}\nOutput strict JSON only.` },
+              { type: "image_url", image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(35_000),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
+      throw new Error(`反推提示词上游返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+    }
+
+    const data = await resp.json();
+    const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+    let parsed = null;
+    try {
+      const m = raw.match(/\{[\s\S]*\}/);
+      parsed = m ? JSON.parse(m[0]) : JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+    if (parsed && (parsed.prompt_en || parsed.prompt_zh)) {
+      const dna = parsed.style_dna && typeof parsed.style_dna === "object" ? parsed.style_dna : {};
+      return {
+        prompt_zh: String(parsed.prompt_zh || parsed.prompt_en || "").slice(0, 1800),
+        prompt_en: String(parsed.prompt_en || parsed.prompt_zh || "").slice(0, 1800),
+        negative_prompt: String(parsed.negative_prompt || "lowres, blurry, extra fingers, watermark").slice(0, 500),
+        recommended_model: String(parsed.recommended_model || "nano-banana"),
+        aspect_ratio: String(parsed.aspect_ratio || "3:4"),
+        reusable_style_prompt: String(parsed.reusable_style_prompt || "").slice(0, 1200),
+        style_dna: {
+          art_style: String(dna.art_style || ""),
+          brushwork_medium: String(dna.brushwork_medium || ""),
+          color_palette: String(dna.color_palette || ""),
+          lighting: String(dna.lighting || ""),
+          composition_camera: String(dna.composition_camera || ""),
+          subject_breakdown: String(dna.subject_breakdown || ""),
+        },
+        study_notes: Array.isArray(parsed.study_notes)
+          ? parsed.study_notes.slice(0, 5).map((s) => String(s || "")).filter(Boolean)
+          : [],
+        source: data?.model || "gemini-3-flash-preview",
+      };
+    }
+  }
+
+  return {
+    prompt_zh: "精致插画作品，自然柔和光线，细腻色彩层次与清晰构图，高细节质感",
+    prompt_en: "refined illustration, natural cinematic lighting, cohesive color palette, crisp composition, ultra detailed",
+    negative_prompt: "lowres, blurry, extra fingers, distorted anatomy, watermark",
+    recommended_model: "nano-banana",
+    aspect_ratio: "3:4",
+    reusable_style_prompt:
+      "refined painterly brushwork, soft atmospheric lighting, harmonious color grading, clean linework, rich surface texture",
+    style_dna: {
+      art_style: "插画 / 艺术视觉（预览兜底）",
+      brushwork_medium: "细腻笔触与柔和过渡",
+      color_palette: "冷暖对比平衡",
+      lighting: "自然方向光与边缘轮廓光",
+      composition_camera: "三分法主体构图",
+      subject_breakdown: "主体清晰、层次分明",
+    },
+    study_notes: [
+      "主体与背景明暗分层清晰，视觉重心集中",
+      "可复制「纯粹画风咒语」并切换主体描述，实现同画风二创",
+      "上传图 2 人物参考图并选择「替换人物」即可保留本图画风换角色",
+    ],
+    source: "builtin-fallback",
+  };
+}
+
 export async function generateImageUpstream({
   model,
   prompt,
   negativePrompt = "",
   referenceImage = "",
+  referenceImages = [],
+  referenceMode = "img2img",
   aspect,
   env,
 }) {
@@ -318,12 +422,20 @@ export async function generateImageUpstream({
     };
   }
 
+  const normalizedRefs = Array.isArray(referenceImages) && referenceImages.length > 0
+    ? referenceImages.filter(Boolean).slice(0, 3)
+    : referenceImage
+      ? [referenceImage]
+      : [];
+
   const base = String(env.IMAGE_API_BASE || "https://api.openai.com/v1").replace(/\/+$/, "");
   const payload = JSON.stringify({
     model: model.upstream_model,
     prompt,
     negative_prompt: negativePrompt || undefined,
-    reference_image: referenceImage || undefined,
+    reference_image: normalizedRefs[0] || undefined,
+    reference_images: normalizedRefs.length > 0 ? normalizedRefs : undefined,
+    reference_mode: normalizedRefs.length > 0 ? referenceMode : undefined,
     aspect_ratio: aspect.key,
     n: 1,
     size: aspect.size,
