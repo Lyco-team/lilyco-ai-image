@@ -283,6 +283,20 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
             <div className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 py-2 font-mono text-[11px] text-[var(--lyco-sys-on-surface)]">
               Base URL: {baseUrl}
             </div>
+            <details className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-medium text-[var(--lyco-sys-on-surface)]">
+                快速接入示例（Cursor / OpenAI SDK / curl）
+              </summary>
+              <pre className="mt-2 overflow-x-auto rounded-lg bg-[var(--lyco-sys-surface-control)] p-2.5 font-mono text-[10.5px] leading-relaxed text-[var(--lyco-sys-on-surface)]">
+{`curl ${baseUrl}/chat/completions \\
+  -H "Authorization: Bearer ${newKeySecret || "sk-lilyco-YOUR_KEY"}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"gemini-3-flash-preview","messages":[{"role":"user","content":"你好"}]}'`}
+              </pre>
+              <p className="mt-1.5 text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+                支持接口：<code>/v1/chat/completions</code>（Flash &amp; 3.1 Pro）、<code>/v1/images/generations</code>（Nano Banana）、<code>/v1/audio/speech</code>（WaveNet MP3）、<code>/v1/embeddings</code>。
+              </p>
+            </details>
             <div className="flex gap-2">
               <input
                 type="text"

@@ -133,6 +133,75 @@ export function openapiDocument(origin = "https://draw.lilyco42.top") {
           responses: { "200": { description: "audio/mpeg binary stream" }, "402": { description: "Daily quota exhausted" } },
         },
       },
+      "/api/v1/ai/keys": {
+        get: {
+          operationId: "listAiApiKeys",
+          summary: "List active OpenAI-compatible sk-lilyco-* API keys for the signed-in account",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          responses: { "200": { description: "Active API keys and /v1 base_url" } },
+        },
+        post: {
+          operationId: "createAiApiKey",
+          summary: "Issue a new SHA-256 hashed sk-lilyco-* OpenAI-compatible API key (plaintext shown once)",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          responses: { "201": { description: "Created API key" } },
+        },
+      },
+      "/api/v1/ai/translate": {
+        post: {
+          operationId: "aiTranslate",
+          summary: "Translate text arrays via Google Cloud Translation v2 with 24h Cloudflare edge cache",
+          responses: { "200": { description: "Translated strings" } },
+        },
+      },
+      "/api/v1/ai/vision-translate": {
+        post: {
+          operationId: "aiVisionTranslate",
+          summary: "Extract and translate manga page speech bubbles using Vertex AI Gemini 3 Flash Vision",
+          security: [{ lilycoSessionCookie: [] }, { bearerAuth: [] }],
+          responses: { "200": { description: "Structured speech bubble translations" } },
+        },
+      },
+      "/v1/models": {
+        get: {
+          operationId: "openaiListModels",
+          summary: "OpenAI-compatible models list (authenticated via sk-lilyco-* Bearer key)",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "OpenAI model list" } },
+        },
+      },
+      "/v1/chat/completions": {
+        post: {
+          operationId: "openaiChatCompletions",
+          summary: "OpenAI-compatible streaming/non-streaming chat completions backed by Vertex AI Gemini 3 Flash & 3.1 Pro",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "Chat completion or SSE chunk stream" } },
+        },
+      },
+      "/v1/images/generations": {
+        post: {
+          operationId: "openaiImageGenerations",
+          summary: "OpenAI-compatible image generation backed by Vertex AI Nano Banana (uses member free daily quota first)",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "Generated image URL/base64" } },
+        },
+      },
+      "/v1/audio/speech": {
+        post: {
+          operationId: "openaiAudioSpeech",
+          summary: "OpenAI-compatible MP3 TTS backed by Google Cloud WaveNet",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "audio/mpeg binary stream" } },
+        },
+      },
+      "/v1/embeddings": {
+        post: {
+          operationId: "openaiEmbeddings",
+          summary: "OpenAI-compatible vector embeddings backed by Vertex AI gemini-embedding-001",
+          security: [{ bearerAuth: [] }],
+          responses: { "200": { description: "3072-d embedding vectors" } },
+        },
+      },
       "/api/v1/image/auth/login": {
         post: {
           operationId: "loginAccount",
@@ -220,9 +289,12 @@ export function llmsTxt(origin = "https://draw.lilyco42.top") {
 - Sign in via \`POST ${origin}/api/v1/image/auth/login\` or at https://lilyco42.top/account/.
 
 ## Core Endpoints
-- \`GET ${origin}/api/v1/image/me\`: Current account profile and points balance.
+- \`GET ${origin}/api/v1/ai/me\`: Current account profile, AI membership tier, daily remaining quotas, and points balance.
+- \`GET/POST ${origin}/api/v1/ai/keys\`: Manage OpenAI-compatible \`sk-lilyco-*\` API keys.
+- \`POST ${origin}/v1/chat/completions\`, \`POST ${origin}/v1/images/generations\`, \`POST ${origin}/v1/audio/speech\`, \`POST ${origin}/v1/embeddings\`: Standard OpenAI API endpoints for Cursor / Cherry Studio / OpenAI SDK.
+- \`POST ${origin}/api/v1/ai/translate\` & \`POST ${origin}/api/v1/ai/vision-translate\`: Edge-cached GCP Translation & Gemini 3 Flash manga bubble translation.
 - \`POST ${origin}/api/v1/image/assist\`: Expand a short idea into an optimized prompt.
-- \`POST ${origin}/api/v1/image/generate\`: Generate an image (supports \`idempotency_key\`).
+- \`POST ${origin}/api/v1/image/generate\`: Generate an image (supports \`reference_image\` Img2Img and \`idempotency_key\`).
 - \`GET ${origin}/api/v1/image/jobs\`: List user's generated images.
 - \`DELETE ${origin}/api/v1/image/jobs/{id}\`: Delete an image job.
 

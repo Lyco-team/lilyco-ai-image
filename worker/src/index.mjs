@@ -1,4 +1,4 @@
-import { extractSessionToken, handleSyncWebhook, resolveUser } from "./auth.mjs";
+import { extractSessionToken, handleSyncWebhook, readWalletPoints, resolveUser } from "./auth.mjs";
 import { ASPECT_RATIOS, FREE_TRIAL_LIMIT, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
 import {
   createUserApiKey,
@@ -118,6 +118,9 @@ async function handleOpenAiV1(request, env, pathname) {
           { id: "gemini-3.1-pro-preview", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "gpt-4o-mini", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
           { id: "gpt-4o", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
+          { id: "gemini-2.5-flash-image", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "nano-banana", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
+          { id: "dall-e-3", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
           { id: "gemini-embedding-001", object: "model", created: ts, owned_by: "lilyco-vertex" },
           { id: "tts-1", object: "model", created: ts, owned_by: "lilyco-cloud-tts" },
         ],
@@ -210,11 +213,227 @@ async function handleOpenAiV1(request, env, pathname) {
     });
   }
 
+  if (pathname === "/v1/images/generations" && request.method === "POST") {
+    const body = await readJson(request);
+    const prompt = String(body?.prompt || "").trim();
+    if (!prompt || prompt.length > 2000) {
+      return openaiError("prompt must be 1..=2000 characters", 400, "invalid_request_error", "invalid_prompt", cors);
+    }
+    const rawModel = String(body?.model || "nano-banana").trim();
+    const model =
+      MODEL_BY_ID.get(rawModel) ||
+      MODELS.find((m) => m.upstream_model === rawModel) ||
+      MODEL_BY_ID.get("nano-banana");
+    const sizeStr = String(body?.size || "");
+    const aspectKey =
+      ASPECT_RATIOS[String(body?.aspect_ratio || "")]
+        ? String(body.aspect_ratio)
+        : sizeStr === "1024x1365" || sizeStr === "1024x1792"
+          ? "3:4"
+          : sizeStr === "1365x1024" || sizeStr === "1792x1024"
+            ? "16:9"
+            : "1:1";
+    const aspectCfg = ASPECT_RATIOS[aspectKey];
+
+    const hasLiveBackend = Boolean(env.IMAGE_API_KEY || env.AI);
+    const memberFreeAvailable = hasLiveBackend && membership.image_free_daily > usage.image_free_calls;
+    const discountedCost = Math.max(1, Math.round(model.points_cost * membership.image_discount));
+    const effectiveCost = memberFreeAvailable ? 0 : discountedCost;
+
+    if (hasLiveBackend && env.DB && effectiveCost > 0) {
+      const points = await readWalletPoints(env, keyUser.id);
+      if (points < effectiveCost) {
+        return openaiError(
+          `Insufficient points (need ${effectiveCost}, have ${points}). Upgrade AI Membership at https://lilyco42.top/#/memberships`,
+          429,
+          "insufficient_quota",
+          "quota_exceeded",
+          cors,
+        );
+      }
+    }
+
+    const result = await generateImageUpstream({
+      model,
+      prompt,
+      negativePrompt: String(body?.negative_prompt || "").trim().slice(0, 600),
+      referenceImage: String(body?.reference_image || "").trim(),
+      aspect: { key: aspectKey, ...aspectCfg },
+      env,
+    });
+
+    const jobId = newJobId();
+    const origin = new URL(request.url).origin;
+    let publicUrl = result.image_url || "";
+    let r2Key = "";
+    if (result.b64_json && env.IMAGES) {
+      const contentType = result.content_type || "image/png";
+      const ext = contentType === "image/jpeg" ? "jpg" : "png";
+      r2Key = `jobs/${keyUser.id}/${jobId}.${ext}`;
+      await env.IMAGES.put(r2Key, decodeBase64(result.b64_json), { httpMetadata: { contentType } });
+      publicUrl = `${origin}/api/v1/image/file/${encodeURIComponent(r2Key)}`;
+    } else if (result.b64_json) {
+      publicUrl = `data:${result.content_type || "image/png"};base64,${result.b64_json}`;
+    }
+
+    if (env.DB) {
+      await env.DB.prepare(
+        `INSERT INTO image_jobs
+         (id, user_id, username, idempotency_key, model_id, prompt, negative_prompt, aspect_ratio,
+          points_cost, status, mode, image_url, r2_key, is_public, created_at)
+         VALUES (?1, ?2, ?3, '', ?4, ?5, '', ?6, ?7, 'completed', ?8, ?9, ?10, 0, ?11)`,
+      )
+        .bind(
+          jobId,
+          keyUser.id,
+          keyUser.username || "",
+          model.id,
+          prompt,
+          aspectKey,
+          result.mode === "live" ? effectiveCost : 0,
+          result.mode,
+          publicUrl,
+          r2Key,
+          ts,
+        )
+        .run()
+        .catch(() => {});
+      if (result.mode === "live" && memberFreeAvailable) {
+        await incrementDailyAiUsage(env, keyUser.id, "image_free_calls", ts);
+      } else if (result.mode === "live" && effectiveCost > 0) {
+        await env.DB.prepare(
+          `INSERT INTO points_ledger(user_id, delta, kind, reference, reason, created_at)
+           VALUES (?1, ?2, 'ai_image', ?3, ?4, ?5)`,
+        )
+          .bind(keyUser.id, -effectiveCost, `ai_api_image:${jobId}`, `AI API 绘图 · ${model.name}`, ts)
+          .run()
+          .catch(() => {});
+      }
+    }
+
+    const wantB64 = String(body?.response_format || "b64_json") === "b64_json";
+    return json(
+      {
+        created: ts,
+        data: [
+          wantB64 && result.b64_json
+            ? { b64_json: result.b64_json, url: publicUrl, revised_prompt: prompt }
+            : { url: publicUrl, revised_prompt: prompt },
+        ],
+      },
+      200,
+      cors,
+    );
+  }
+
   if (pathname === "/v1/translate" && request.method === "POST") {
     return handleTranslateRequest(request, env, cors);
   }
 
   return openaiError("Unknown /v1 endpoint", 404, "invalid_request_error", "not_found", cors);
+}
+
+async function handleVisionTranslateRequest(request, env, user, corsHeaders = {}) {
+  const body = await readJson(request);
+  const imageDataUrl = String(body?.image_data_url || "").trim();
+  if (!imageDataUrl.startsWith("data:image/") || imageDataUrl.length > 6 * 1024 * 1024) {
+    return json({ ok: false, code: "E_IMAGE", message: "请提供 4MB 以内的有效漫画页图片（data:image/*）" }, 400, corsHeaders);
+  }
+  const target = String(body?.target || "zh-CN").trim();
+
+  let cacheKeyReq = null;
+  const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  if (edgeCache) {
+    const keyBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${target}|${imageDataUrl}`));
+    const keyHex = [...new Uint8Array(keyBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    cacheKeyReq = new Request(`https://vision-translate-cache.lilyco42.internal/${keyHex}`);
+    const hit = await edgeCache.match(cacheKeyReq);
+    if (hit) {
+      const hitData = await hit.json();
+      return json({ ...hitData, cached: true }, 200, corsHeaders);
+    }
+  }
+
+  const ts = nowSec();
+  if (user) {
+    const [membership, usage] = await Promise.all([
+      resolveAiMembership(env, user.id, ts),
+      readDailyAiUsage(env, user.id),
+    ]);
+    if (usage.flash_calls >= membership.flash_daily) {
+      return json(
+        {
+          ok: false,
+          code: "E_QUOTA",
+          message: `今日 AI 漫画页翻译额度已用完（${usage.flash_calls}/${membership.flash_daily}），升级 AI 会员可享最高 1000 次/日`,
+          upgrade_url: "https://lilyco42.top/#/memberships",
+        },
+        402,
+        corsHeaders,
+      );
+    }
+  }
+
+  const upstreamResp = await chatCompletionUpstream({
+    model: "gemini-3-flash-preview",
+    stream: false,
+    maxTokens: 2048,
+    messages: [
+      {
+        role: "system",
+        content: `You are a professional manga translator. Read all speech bubbles, narration boxes, and key sound effects in reading order (right-to-left for Japanese manga). Return strict JSON only: {"bubbles":[{"speaker":"role or narration","original":"source text","translated":"natural ${target} translation"}],"summary":"one-sentence scene summary in ${target}"}`,
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `Translate every speech bubble in this manga page into ${target}. Output JSON only.` },
+          { type: "image_url", image_url: { url: imageDataUrl } },
+        ],
+      },
+    ],
+    env,
+  });
+
+  const data = await upstreamResp.json();
+  const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+  let parsed = null;
+  try {
+    const match = raw.match(/\{[\s\S]*\}/);
+    parsed = match ? JSON.parse(match[0]) : null;
+  } catch {
+    parsed = null;
+  }
+  const bubbles = Array.isArray(parsed?.bubbles)
+    ? parsed.bubbles.slice(0, 40).map((b) => ({
+        speaker: String(b?.speaker || ""),
+        original: String(b?.original || ""),
+        translated: String(b?.translated || ""),
+      }))
+    : [];
+
+  if (user) {
+    await incrementDailyAiUsage(env, user.id, "flash_calls", ts);
+  }
+
+  const result = {
+    ok: true,
+    model: data?.model || "gemini-3-flash-preview",
+    target,
+    summary: String(parsed?.summary || (bubbles.length ? "" : raw.slice(0, 400))),
+    bubbles,
+    cached: false,
+  };
+  if (edgeCache && cacheKeyReq && (bubbles.length > 0 || result.summary)) {
+    await edgeCache
+      .put(
+        cacheKeyReq,
+        new Response(JSON.stringify(result), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" },
+        }),
+      )
+      .catch(() => {});
+  }
+  return json(result, 200, corsHeaders);
 }
 
 async function handleTranslateRequest(request, env, corsHeaders = {}) {
@@ -672,6 +891,28 @@ export async function handleRequest(request, env = {}) {
         "upstream_error",
         ecosystemCorsHeaders(request, true),
       );
+    }
+  }
+
+  if (pathname === "/api/v1/ai/vision-translate") {
+    const cors = ecosystemCorsHeaders(request, false);
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: cors });
+    }
+    if (request.method === "POST") {
+      const user = await resolveUser(request, env);
+      if (!user) {
+        return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号后使用 AI 漫画页气泡翻译" }, 401, cors);
+      }
+      try {
+        return await handleVisionTranslateRequest(request, env, user, cors);
+      } catch (err) {
+        return json(
+          { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "漫画页 AI 翻译暂不可用" },
+          502,
+          cors,
+        );
+      }
     }
   }
 

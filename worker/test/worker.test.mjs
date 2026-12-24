@@ -594,3 +594,109 @@ test("AI Member API key lifecycle + OpenAI /v1/models, /v1/chat/completions, rev
     globalThis.fetch = origFetch;
   }
 });
+
+test("OpenAI /v1/images/generations via API key and /api/v1/ai/vision-translate work cleanly", async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const { createHash } = await import("node:crypto");
+  const rawKey = "sk-lilyco-0123456789abcdef0123456789abcdef01234567";
+  const keyHash = createHash("sha256").update(rawKey).digest("hex");
+
+  const mockDb = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async all() {
+              if (sql.includes("FROM ecosystem_orders")) {
+                return { results: [{ sku: "ai_go_1m", tier: "go", duration_days: 30, created_at: nowSec - 60 }] };
+              }
+              return { results: [] };
+            },
+            async first() {
+              if (sql.includes("FROM ai_api_keys") && args[0] === keyHash) {
+                return { id: "key_1", user_id: 66, username: "apiuser", label: "SDK" };
+              }
+              return null;
+            },
+            async run() {
+              return { meta: { changes: 1 } };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/images/generations")) {
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "iVBORw0KGgo=", content_type: "image/png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          model: "gemini-3-flash-preview",
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: JSON.stringify({
+                  summary: "主角宣誓踏上旅程",
+                  bubbles: [{ speaker: "主角", original: "行くぞ！", translated: "出发吧！" }],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 66, username: "apiuser", email: "a@b.c", points: 0 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    const env = {
+      DB: mockDb,
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "relay-secret",
+    };
+
+    const imgRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/v1/images/generations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${rawKey}` },
+        body: JSON.stringify({ model: "nano-banana", prompt: "neon cat", size: "1024x1024" }),
+      }),
+      env,
+    );
+    assert.equal(imgRes.status, 200);
+    const imgJson = await imgRes.json();
+    assert.equal(imgJson.data[0].b64_json, "iVBORw0KGgo=");
+
+    const visRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/vision-translate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer session-tok",
+          Origin: "https://moji.lilyco42.top",
+        },
+        body: JSON.stringify({ image_data_url: "data:image/png;base64,iVBORw0KGgo=", target: "zh-CN" }),
+      }),
+      env,
+    );
+    assert.equal(visRes.status, 200);
+    const visJson = await visRes.json();
+    assert.equal(visJson.bubbles[0].translated, "出发吧！");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
