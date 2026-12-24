@@ -142,8 +142,15 @@ export default function App() {
       if (active) setCatalog(c);
     });
     void refreshAccount();
+    const onResume = () => {
+      if (document.visibilityState === "visible") void refreshAccount();
+    };
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
     return () => {
       active = false;
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onResume);
     };
   }, [refreshAccount]);
 

@@ -230,11 +230,22 @@ export async function resolveUser(request, env) {
         continue;
       }
       const parsedId = Number(data.user.id);
+      const resolvedId = Number.isFinite(parsedId) ? parsedId : String(data.user.id);
+      const apiPoints =
+        typeof data.user.points === "number" && Number.isFinite(data.user.points)
+          ? data.user.points
+          : null;
+      const points =
+        apiPoints !== null
+          ? apiPoints
+          : typeof resolvedId === "number" && env.DB
+            ? await readWalletPoints(env, resolvedId)
+            : 0;
       return applyProjection({
-        id: Number.isFinite(parsedId) ? parsedId : String(data.user.id),
+        id: resolvedId,
         username: String(data.user.username || ""),
         email: String(data.user.email || ""),
-        points: Number(data.user.points ?? 0),
+        points,
       });
     } catch {
       continue;
