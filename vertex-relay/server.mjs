@@ -452,6 +452,57 @@ async function handleEmbeddings(req, res) {
   });
 }
 
+async function handleTranslate(req, res) {
+  const body = await readBody(req, 512 * 1024);
+  const rawQ = body?.q ?? body?.text ?? body?.texts;
+  const items = Array.isArray(rawQ)
+    ? rawQ.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 20)
+    : [String(rawQ || "").trim()].filter(Boolean);
+  if (!items.length) {
+    return sendJson(res, 400, { error: "q/text must contain at least one string" });
+  }
+  const totalChars = items.reduce((sum, s) => sum + s.length, 0);
+  if (totalChars > 4000) {
+    return sendJson(res, 400, { error: "total text length cannot exceed 4000 chars per request" });
+  }
+  const target = String(body?.target || "zh-CN").trim();
+  if (!/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(target)) {
+    return sendJson(res, 400, { error: "invalid target language code" });
+  }
+  const payload = { q: items, target, format: "text" };
+  if (body?.source && /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(String(body.source).trim())) {
+    payload.source = String(body.source).trim();
+  }
+
+  const accessToken = await getAccessToken();
+  const tResp = await fetch("https://translation.googleapis.com/language/translate/v2", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "x-goog-user-project": GCP_PROJECT,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!tResp.ok) {
+    const errText = await tResp.text().catch(() => "");
+    return sendJson(res, 502, { error: `Cloud Translate HTTP ${tResp.status}: ${errText.slice(0, 240)}` });
+  }
+  const data = await tResp.json();
+  const translations = Array.isArray(data?.data?.translations) ? data.data.translations : [];
+  return sendJson(res, 200, {
+    ok: true,
+    provider: "google-cloud-translate-v2",
+    target,
+    chars: totalChars,
+    translations: translations.map((tr) => ({
+      text: String(tr?.translatedText || ""),
+      detected_source: String(tr?.detectedSourceLanguage || payload.source || ""),
+    })),
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
@@ -465,6 +516,7 @@ const server = http.createServer(async (req, res) => {
           image: VERTEX_IMAGE_MODEL,
           embedding: VERTEX_EMBED_MODEL,
           tts: "google-cloud-tts-wavenet",
+          translate: "google-cloud-translate-v2",
         },
       });
     }
@@ -495,6 +547,9 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === "POST" && url.pathname === "/v1/embeddings") {
         return await handleEmbeddings(req, res);
+      }
+      if (req.method === "POST" && url.pathname === "/v1/translate") {
+        return await handleTranslate(req, res);
       }
     }
 

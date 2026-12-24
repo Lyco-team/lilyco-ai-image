@@ -1,6 +1,12 @@
 import { extractSessionToken, handleSyncWebhook, resolveUser } from "./auth.mjs";
 import { ASPECT_RATIOS, FREE_TRIAL_LIMIT, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
 import {
+  createUserApiKey,
+  listUserApiKeys,
+  resolveApiKeyUser,
+  revokeUserApiKey,
+} from "./keys.mjs";
+import {
   AI_TIERS,
   buildQuotaSummary,
   incrementDailyAiUsage,
@@ -10,9 +16,11 @@ import {
 import { llmsTxt, openapiDocument } from "./openapi.mjs";
 import {
   chatCompletionUpstream,
+  embeddingsUpstream,
   expandPromptWithAssist,
   generateImageUpstream,
   synthesizeSpeechUpstream,
+  translateUpstream,
 } from "./upstream.mjs";
 
 const CHAT_MODELS = [
@@ -56,6 +64,212 @@ function json(body, status = 200, extraHeaders = {}) {
       ...extraHeaders,
     },
   });
+}
+
+function ecosystemCorsHeaders(request, allowAny = false) {
+  const origin = request.headers.get("Origin") || "";
+  if (allowAny) {
+    return {
+      "Access-Control-Allow-Origin": origin || "*",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, x-api-key",
+      "Access-Control-Max-Age": "86400",
+    };
+  }
+  const allowed =
+    /^https:\/\/([a-z0-9-]+\.)?lilyco42\.top$/i.test(origin) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin);
+  if (!allowed) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    Vary: "Origin",
+  };
+}
+
+function openaiError(message, status = 400, type = "invalid_request_error", code = "invalid_request", cors = {}) {
+  return json({ error: { message, type, code } }, status, cors);
+}
+
+async function handleOpenAiV1(request, env, pathname) {
+  const cors = ecosystemCorsHeaders(request, true);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors });
+  }
+  const keyUser = await resolveApiKeyUser(request, env);
+  if (!keyUser) {
+    return openaiError(
+      "Invalid or revoked Lilyco API key. Generate a key at https://draw.lilyco42.top/",
+      401,
+      "authentication_error",
+      "invalid_api_key",
+      cors,
+    );
+  }
+
+  const ts = nowSec();
+  if (pathname === "/v1/models" && request.method === "GET") {
+    return json(
+      {
+        object: "list",
+        data: [
+          { id: "gemini-3-flash-preview", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "gemini-3.1-pro-preview", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "gpt-4o-mini", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
+          { id: "gpt-4o", object: "model", created: ts, owned_by: "lilyco-vertex-alias" },
+          { id: "gemini-embedding-001", object: "model", created: ts, owned_by: "lilyco-vertex" },
+          { id: "tts-1", object: "model", created: ts, owned_by: "lilyco-cloud-tts" },
+        ],
+      },
+      200,
+      cors,
+    );
+  }
+
+  const [membership, usage] = await Promise.all([
+    resolveAiMembership(env, keyUser.id, ts),
+    readDailyAiUsage(env, keyUser.id),
+  ]);
+
+  if (pathname === "/v1/chat/completions" && request.method === "POST") {
+    const body = await readJson(request);
+    const messages = Array.isArray(body?.messages) ? body.messages : [];
+    if (!messages.length || messages.length > 60) {
+      return openaiError("messages must be a non-empty array", 400, "invalid_request_error", "invalid_messages", cors);
+    }
+    const reqModel = String(body?.model || "gemini-3-flash-preview").trim();
+    const isPro = reqModel.includes("pro") || reqModel === "gpt-4o";
+    const targetModel = isPro ? "gemini-3.1-pro-preview" : "gemini-3-flash-preview";
+    const limit = isPro ? membership.pro_daily : membership.flash_daily;
+    const used = isPro ? usage.pro_calls : usage.flash_calls;
+    if (used >= limit) {
+      return openaiError(
+        `Daily quota reached for ${targetModel} (${used}/${limit}). Upgrade AI Membership at https://lilyco42.top/#/memberships`,
+        429,
+        "insufficient_quota",
+        "quota_exceeded",
+        cors,
+      );
+    }
+    const stream = Boolean(body?.stream);
+    const upstreamResp = await chatCompletionUpstream({
+      model: targetModel,
+      messages,
+      stream,
+      maxTokens: Math.min(8192, Math.max(256, Number(body?.max_tokens || body?.max_completion_tokens || 2048))),
+      env,
+    });
+    await incrementDailyAiUsage(env, keyUser.id, isPro ? "pro_calls" : "flash_calls", ts);
+    const headers = new Headers(cors);
+    headers.set(
+      "Content-Type",
+      stream && upstreamResp.headers.get("Content-Type")?.includes("text/event-stream")
+        ? "text/event-stream; charset=utf-8"
+        : "application/json; charset=utf-8",
+    );
+    headers.set("Cache-Control", "no-cache, no-transform");
+    return new Response(upstreamResp.body, { status: upstreamResp.status, headers });
+  }
+
+  if (pathname === "/v1/audio/speech" && request.method === "POST") {
+    const body = await readJson(request);
+    const input = String(body?.input || "").trim();
+    if (!input || input.length > membership.tts_max_chars) {
+      return openaiError(
+        `input must be 1..=${membership.tts_max_chars} chars for your tier`,
+        400,
+        "invalid_request_error",
+        "invalid_input",
+        cors,
+      );
+    }
+    if (usage.tts_calls >= membership.tts_daily) {
+      return openaiError("Daily TTS quota exceeded", 429, "insufficient_quota", "quota_exceeded", cors);
+    }
+    const resp = await synthesizeSpeechUpstream({
+      input,
+      voice: String(body?.voice || "alloy"),
+      speed: Number(body?.speed || 1.0),
+      env,
+    });
+    await incrementDailyAiUsage(env, keyUser.id, "tts_calls", ts);
+    return new Response(resp.body, { status: 200, headers: { "Content-Type": "audio/mpeg", ...cors } });
+  }
+
+  if (pathname === "/v1/embeddings" && request.method === "POST") {
+    const body = await readJson(request);
+    if (usage.flash_calls >= membership.flash_daily) {
+      return openaiError("Daily API quota exceeded", 429, "insufficient_quota", "quota_exceeded", cors);
+    }
+    const resp = await embeddingsUpstream({ input: body?.input, env });
+    await incrementDailyAiUsage(env, keyUser.id, "flash_calls", ts);
+    return new Response(resp.body, {
+      status: resp.status,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...cors },
+    });
+  }
+
+  if (pathname === "/v1/translate" && request.method === "POST") {
+    return handleTranslateRequest(request, env, cors);
+  }
+
+  return openaiError("Unknown /v1 endpoint", 404, "invalid_request_error", "not_found", cors);
+}
+
+async function handleTranslateRequest(request, env, corsHeaders = {}) {
+  const body = await readJson(request);
+  const raw = body?.texts ?? body?.q ?? body?.text;
+  const texts = Array.isArray(raw)
+    ? raw.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 20)
+    : [String(raw || "").trim()].filter(Boolean);
+  if (!texts.length) {
+    return json({ ok: false, code: "E_TEXT", message: "请提供待翻译文本" }, 400, corsHeaders);
+  }
+  const totalChars = texts.reduce((sum, s) => sum + s.length, 0);
+  if (totalChars > 3500) {
+    return json({ ok: false, code: "E_LENGTH", message: "单次翻译最多 3500 字" }, 400, corsHeaders);
+  }
+  const target = String(body?.target || "zh-CN").trim();
+  const source = String(body?.source || "").trim();
+
+  // Edge cache repeated translations (e.g., popular Moji manga titles & synopses) for 24h -> 0 GCP chars!
+  let cacheKeyReq = null;
+  const edgeCache = typeof caches !== "undefined" && caches?.default ? caches.default : null;
+  if (edgeCache) {
+    const keyBuf = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify({ target, source, texts })),
+    );
+    const keyHex = [...new Uint8Array(keyBuf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    cacheKeyReq = new Request(`https://translate-cache.lilyco42.internal/${keyHex}`);
+    const hit = await edgeCache.match(cacheKeyReq);
+    if (hit) {
+      const hitData = await hit.json();
+      return json({ ...hitData, cached: true }, 200, corsHeaders);
+    }
+  }
+
+  const out = await translateUpstream({ texts, target, source, env });
+  const result = {
+    ok: true,
+    provider: out.provider || "google-cloud-translate-v2",
+    target: out.target || target,
+    chars: out.chars || totalChars,
+    translations: out.translations || [],
+    cached: false,
+  };
+  if (edgeCache && cacheKeyReq) {
+    await edgeCache
+      .put(
+        cacheKeyReq,
+        new Response(JSON.stringify(result), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" },
+        }),
+      )
+      .catch(() => {});
+  }
+  return json(result, 200, corsHeaders);
 }
 
 function nowSec() {
@@ -446,6 +660,71 @@ async function handleMe(request, env) {
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url);
   const { pathname } = url;
+
+  if (pathname.startsWith("/v1/")) {
+    try {
+      return await handleOpenAiV1(request, env, pathname);
+    } catch (err) {
+      return openaiError(
+        err instanceof Error ? err.message : "upstream error",
+        502,
+        "api_error",
+        "upstream_error",
+        ecosystemCorsHeaders(request, true),
+      );
+    }
+  }
+
+  if (pathname === "/api/v1/ai/translate") {
+    const cors = ecosystemCorsHeaders(request, false);
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: cors });
+    }
+    if (request.method === "POST") {
+      const origin = request.headers.get("Origin") || "";
+      const isEcoOrigin = /^https:\/\/([a-z0-9-]+\.)?lilyco42\.top$/i.test(origin);
+      const user = isEcoOrigin ? null : await resolveUser(request, env);
+      if (!isEcoOrigin && !user) {
+        return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号或从 Moji/主站调用翻译" }, 401, cors);
+      }
+      try {
+        return await handleTranslateRequest(request, env, cors);
+      } catch (err) {
+        return json(
+          { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "翻译服务暂不可用" },
+          502,
+          cors,
+        );
+      }
+    }
+  }
+
+  if (pathname === "/api/v1/ai/keys" && request.method === "GET") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录" }, 401);
+    const keys = await listUserApiKeys(env, user.id);
+    return json({ ok: true, base_url: `${url.origin}/v1`, keys });
+  }
+
+  if (pathname === "/api/v1/ai/keys" && request.method === "POST") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录" }, 401);
+    const body = await readJson(request);
+    try {
+      const created = await createUserApiKey(env, user, body?.label);
+      return json({ ok: true, base_url: `${url.origin}/v1`, key: created }, 201);
+    } catch (err) {
+      return json({ ok: false, code: "E_KEY_LIMIT", message: err instanceof Error ? err.message : "创建失败" }, 400);
+    }
+  }
+
+  const keyDelMatch = pathname.match(/^\/api\/v1\/ai\/keys\/(key_[a-f0-9]+)$/);
+  if (keyDelMatch && request.method === "DELETE") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录" }, 401);
+    const revoked = await revokeUserApiKey(env, user.id, keyDelMatch[1]);
+    return json({ ok: true, revoked });
+  }
 
   if (pathname === "/auth/sso/sync" && request.method === "POST") {
     return handleSyncWebhook(request, env);

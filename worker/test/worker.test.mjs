@@ -436,3 +436,161 @@ test("AI Pro membership grants daily free images, Pro chat access, and Cloud TTS
     globalThis.fetch = origFetch;
   }
 });
+
+test("AI Member API key lifecycle + OpenAI /v1/models, /v1/chat/completions, revoke & /api/v1/ai/translate", async () => {
+  const keys = [];
+  const mockDb = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async all() {
+              if (sql.includes("FROM ai_api_keys")) {
+                return { results: keys.filter((k) => k.user_id === args[0] && k.revoked_at === 0) };
+              }
+              return { results: [] };
+            },
+            async first() {
+              if (sql.includes("FROM ai_api_keys") && sql.includes("key_hash = ?1")) {
+                return keys.find((k) => k.key_hash === args[0] && k.revoked_at === 0) ?? null;
+              }
+              return null;
+            },
+            async run() {
+              if (sql.includes("INSERT INTO ai_api_keys")) {
+                keys.push({
+                  id: args[0],
+                  user_id: args[1],
+                  username: args[2],
+                  label: args[3],
+                  key_prefix: args[4],
+                  key_hash: args[5],
+                  revoked_at: 0,
+                  last_used_at: 0,
+                  req_count: 0,
+                  created_at: args[6],
+                });
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("UPDATE ai_api_keys SET revoked_at")) {
+                const hit = keys.find((k) => k.id === args[1] && k.user_id === args[2] && k.revoked_at === 0);
+                if (hit) {
+                  hit.revoked_at = args[0];
+                  return { meta: { changes: 1 } };
+                }
+                return { meta: { changes: 0 } };
+              }
+              return { meta: { changes: 1 } };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-test",
+          object: "chat.completion",
+          model: "gemini-3-flash-preview",
+          choices: [{ index: 0, message: { role: "assistant", content: "OPENAI_KEY_OK" }, finish_reason: "stop" }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/translate")) {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          provider: "google-cloud-translate-v2",
+          target: "zh-CN",
+          chars: 5,
+          translations: [{ text: "进击的巨人", detected_source: "ja" }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 55, username: "keyuser", email: "k@b.c", points: 100 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    const env = {
+      DB: mockDb,
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "relay-secret",
+    };
+
+    const createRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer session-tok" },
+        body: JSON.stringify({ label: "Cursor" }),
+      }),
+      env,
+    );
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.ok(created.key.api_key.startsWith("sk-lilyco-"));
+
+    const modelsRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/v1/models", {
+        headers: { Authorization: `Bearer ${created.key.api_key}` },
+      }),
+      env,
+    );
+    assert.equal(modelsRes.status, 200);
+
+    const chatRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.key.api_key}` },
+        body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: "hi" }] }),
+      }),
+      env,
+    );
+    assert.equal(chatRes.status, 200);
+    const chatJson = await chatRes.json();
+    assert.equal(chatJson.choices[0].message.content, "OPENAI_KEY_OK");
+
+    // Revoke key -> immediate 401
+    const delRes = await handleRequest(
+      new Request(`https://draw.lilyco42.top/api/v1/ai/keys/${created.key.id}`, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer session-tok" },
+      }),
+      env,
+    );
+    assert.equal(delRes.status, 200);
+    const afterRevoke = await handleRequest(
+      new Request("https://draw.lilyco42.top/v1/models", {
+        headers: { Authorization: `Bearer ${created.key.api_key}` },
+      }),
+      env,
+    );
+    assert.equal(afterRevoke.status, 401);
+
+    // Moji ecosystem origin translate endpoint
+    const trRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "https://moji.lilyco42.top" },
+        body: JSON.stringify({ texts: ["進撃の巨人"], target: "zh-CN" }),
+      }),
+      env,
+    );
+    assert.equal(trRes.status, 200);
+    assert.equal(trRes.headers.get("Access-Control-Allow-Origin"), "https://moji.lilyco42.top");
+    const trJson = await trRes.json();
+    assert.equal(trJson.translations[0].text, "进击的巨人");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

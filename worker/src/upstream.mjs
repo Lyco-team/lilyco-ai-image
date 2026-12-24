@@ -173,6 +173,50 @@ export async function synthesizeSpeechUpstream({ input, voice = "alloy", speed =
   return resp;
 }
 
+export async function embeddingsUpstream({ input, env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (!apiKey || !base) {
+    throw new Error("Vertex Embeddings 网关尚未配置");
+  }
+  const resp = await fetch(`${base}/embeddings`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ input }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Vertex Embeddings 返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  return resp;
+}
+
+export async function translateUpstream({ texts, target = "zh-CN", source = "", env }) {
+  const { apiKey, base } = resolveVertexRelayConfig(env);
+  if (!apiKey || !base) {
+    throw new Error("Cloud Translate 网关尚未配置");
+  }
+  const payload = { q: texts, target };
+  if (source) payload.source = source;
+  const resp = await fetch(`${base}/translate`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`Cloud Translate 返回 HTTP ${resp.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+  return resp.json();
+}
+
 function escapeXml(str) {
   return String(str)
     .replace(/&/g, "&amp;")

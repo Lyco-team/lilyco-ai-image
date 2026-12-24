@@ -10,7 +10,7 @@
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/auth/*", "/openapi.json", "/llms.txt"],
+    "run_worker_first": ["/api/*", "/v1/*", "/auth/*", "/openapi.json", "/llms.txt"],
     "not_found_handling": "single-page-application"
   },
   "vars": {

@@ -1,5 +1,6 @@
 import type {
   AccountProfile,
+  AiApiKeyItem,
   AiMembershipSummary,
   AssistResult,
   CatalogResponse,
@@ -307,6 +308,43 @@ export const imageApi = {
       throw new Error(data.message ?? `语音合成失败（HTTP ${resp.status}）`);
     }
     return resp.blob();
+  },
+
+  async listApiKeys(): Promise<{ base_url: string; keys: AiApiKeyItem[] }> {
+    const resp = await fetch("/api/v1/ai/keys", {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!resp.ok) return { base_url: `${location.origin}/v1`, keys: [] };
+    const data = (await resp.json()) as { base_url?: string; keys?: AiApiKeyItem[] };
+    return { base_url: data.base_url || `${location.origin}/v1`, keys: Array.isArray(data.keys) ? data.keys : [] };
+  },
+
+  async createApiKey(label: string): Promise<{ api_key: string; id: string; label: string; key_prefix: string }> {
+    const resp = await fetch("/api/v1/ai/keys", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ label }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+      key?: { api_key: string; id: string; label: string; key_prefix: string };
+    };
+    if (!resp.ok || !data.ok || !data.key) {
+      throw new Error(data.message ?? "创建 API Key 失败");
+    }
+    return data.key;
+  },
+
+  async revokeApiKey(id: string): Promise<void> {
+    const resp = await fetch(`/api/v1/ai/keys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!resp.ok) throw new Error("吊销失败");
   },
 
   async listJobs(): Promise<ImageJob[]> {

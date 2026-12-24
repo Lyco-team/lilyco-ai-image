@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
-import { Crown, Loader2, MessageSquare, Send, Sparkles, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Crown, KeyRound, Loader2, MessageSquare, Plus, Send, Sparkles, Trash2, Volume2 } from "lucide-react";
 import { imageApi } from "../api";
-import type { AccountProfile, ChatMessage } from "../types";
+import type { AccountProfile, AiApiKeyItem, ChatMessage } from "../types";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
 interface AiChatTabProps {
@@ -28,6 +28,57 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsUrl, setTtsUrl] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [apiKeys, setApiKeys] = useState<AiApiKeyItem[]>([]);
+  const [baseUrl, setBaseUrl] = useState("https://draw.lilyco42.top/v1");
+  const [keyLabel, setKeyLabel] = useState("Cursor / Cherry Studio");
+  const [newKeySecret, setNewKeySecret] = useState<string | null>(null);
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!profile) {
+      setApiKeys([]);
+      return;
+    }
+    void imageApi.listApiKeys().then((res) => {
+      setBaseUrl(res.base_url);
+      setApiKeys(res.keys);
+    });
+  }, [profile]);
+
+  async function handleCreateKey() {
+    if (!profile) {
+      onOpenLogin();
+      return;
+    }
+    setKeyBusy(true);
+    setError(null);
+    try {
+      const created = await imageApi.createApiKey(keyLabel);
+      setNewKeySecret(created.api_key);
+      const res = await imageApi.listApiKeys();
+      setApiKeys(res.keys);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "生成 API Key 失败");
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  async function handleRevokeKey(id: string) {
+    try {
+      await imageApi.revokeApiKey(id);
+      setApiKeys((prev) => prev.filter((k) => k.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "吊销 API Key 失败");
+    }
+  }
+
+  function handleCopy(text: string) {
+    void navigator.clipboard?.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
 
   const mem = profile?.ai_membership;
 
@@ -217,53 +268,123 @@ export function AiChatTab({ profile, onOpenLogin, onRefreshAccount }: AiChatTabP
           </div>
         </Card>
 
-        <Card className="space-y-4 p-4 sm:p-6 lg:col-span-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">Google Cloud WaveNet 语音</h2>
-            <Badge tone="emerald">GCP 免费额度驱动</Badge>
-          </div>
-          <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
-            由 Google Cloud Text-to-Speech WaveNet 驱动，支持中文/英文高质量 MP3 语音合成与下载，AI 会员每日畅享 100–500 次免积分调用。
-          </p>
-          <div className="space-y-2">
-            <label htmlFor="tts-voice" className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
-              音色选择
-            </label>
-            <select
-              id="tts-voice"
-              value={voice}
-              onChange={(e) => setVoice(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] sm:text-sm"
-            >
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button
-            variant="secondary"
-            disabled={ttsBusy || !input.trim()}
-            onClick={() => void handleSpeak(input)}
-            className="min-h-11 w-full"
-          >
-            {ttsBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
-            合成输入框文本为 MP3
-          </Button>
-          {ttsUrl && (
-            <div className="space-y-2 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-3">
-              <audio ref={audioRef} src={ttsUrl} controls className="w-full" />
-              <a
-                href={ttsUrl}
-                download="lilyco-wavenet.mp3"
-                className="block text-center text-xs font-semibold text-[var(--lyco-sys-accent)] underline underline-offset-4"
-              >
-                下载 MP3 音频
-              </a>
+        <div className="space-y-4 lg:col-span-4">
+          <Card className="space-y-3.5 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-base font-semibold text-[var(--lyco-sys-on-surface)]">
+                <KeyRound className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
+                OpenAI 兼容 API Key
+              </h2>
+              <Badge tone="indigo">/v1 直连</Badge>
             </div>
-          )}
-        </Card>
+            <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              直接填入 Cursor / Cherry Studio / ChatBox / OpenAI SDK，共享你的 AI 会员每日 Gemini 3 Flash、3.1 Pro 与 WaveNet 语音额度。
+            </p>
+            <div className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 py-2 font-mono text-[11px] text-[var(--lyco-sys-on-surface)]">
+              Base URL: {baseUrl}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={keyLabel}
+                onChange={(e) => setKeyLabel(e.target.value)}
+                placeholder="密钥备注（如 Cursor）"
+                className="min-h-10 min-w-0 flex-1 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-xs text-[var(--lyco-sys-on-surface)]"
+              />
+              <Button onClick={() => void handleCreateKey()} disabled={keyBusy} className="min-h-10 shrink-0 px-3 text-xs">
+                {keyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                签发 Key
+              </Button>
+            </div>
+            {newKeySecret && (
+              <div className="space-y-1.5 rounded-xl border border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)] p-3 text-xs">
+                <div className="font-semibold text-[var(--lyco-sys-on-accent-container)]">
+                  仅显示一次，请立即复制保存：
+                </div>
+                <div className="break-all font-mono text-[11px] text-[var(--lyco-sys-on-accent-container)]">
+                  {newKeySecret}
+                </div>
+                <Button variant="secondary" onClick={() => handleCopy(newKeySecret)} className="min-h-8 px-2.5 text-xs">
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "已复制" : "复制完整 Key"}
+                </Button>
+              </div>
+            )}
+            {apiKeys.length > 0 && (
+              <ul className="space-y-1.5">
+                {apiKeys.map((k) => (
+                  <li
+                    key={k.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[var(--lyco-sys-on-surface)]">{k.label}</div>
+                      <div className="font-mono text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+                        {k.key_prefix} · {k.req_count} 次调用
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`吊销 ${k.label}`}
+                      onClick={() => void handleRevokeKey(k.id)}
+                      className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-error-bg)] hover:text-[var(--lyco-sys-error-fg)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">Google Cloud WaveNet 语音</h2>
+              <Badge tone="emerald">GCP 免费额度驱动</Badge>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              由 Google Cloud Text-to-Speech WaveNet 驱动，支持中文/英文高质量 MP3 语音合成与下载，AI 会员每日畅享 100–500 次免积分调用。
+            </p>
+            <div className="space-y-2">
+              <label htmlFor="tts-voice" className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
+                音色选择
+              </label>
+              <select
+                id="tts-voice"
+                value={voice}
+                onChange={(e) => setVoice(e.target.value)}
+                className="min-h-11 w-full rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 text-base text-[var(--lyco-sys-on-surface)] sm:text-sm"
+              >
+                {VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              variant="secondary"
+              disabled={ttsBusy || !input.trim()}
+              onClick={() => void handleSpeak(input)}
+              className="min-h-11 w-full"
+            >
+              {ttsBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
+              合成输入框文本为 MP3
+            </Button>
+            {ttsUrl && (
+              <div className="space-y-2 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-3">
+                <audio ref={audioRef} src={ttsUrl} controls className="w-full" />
+                <a
+                  href={ttsUrl}
+                  download="lilyco-wavenet.mp3"
+                  className="block text-center text-xs font-semibold text-[var(--lyco-sys-accent)] underline underline-offset-4"
+                >
+                  下载 MP3 音频
+                </a>
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );

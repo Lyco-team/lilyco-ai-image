@@ -72,6 +72,15 @@ export interface AiMembershipSummary {
   daily_remaining: { flash: number; pro: number; image_free: number; tts: number };
 }
 
+export interface AiApiKeyItem {
+  id: string;
+  label: string;
+  key_prefix: string;
+  last_used_at: number;
+  req_count: number;
+  created_at: number;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
