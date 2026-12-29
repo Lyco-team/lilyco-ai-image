@@ -1161,22 +1161,30 @@ export async function handleRequest(request, env = {}) {
     });
   }
 
-  if (pathname === "/api/v1/ai/daily-bonus" && request.method === "GET") {
-    const user = await resolveUser(request, env);
-    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401);
-    const ts = nowSec();
-    const membership = await resolveAiMembership(env, user.id, ts);
-    const dailyBonus = await readDailyBonus(env, user.id, membership, ts);
-    return json({ ok: true, daily_bonus: dailyBonus, wallet_points: user.points });
+  if (pathname === "/api/v1/ai/daily-bonus") {
+    const cors = ecosystemCorsHeaders(request, false);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method === "GET") {
+      const user = await resolveUser(request, env);
+      if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401, cors);
+      const ts = nowSec();
+      const membership = await resolveAiMembership(env, user.id, ts);
+      const dailyBonus = await readDailyBonus(env, user.id, membership, ts);
+      return json({ ok: true, daily_bonus: dailyBonus, wallet_points: user.points }, 200, cors);
+    }
   }
 
-  if (pathname === "/api/v1/ai/daily-bonus/claim" && request.method === "POST") {
-    const user = await resolveUser(request, env);
-    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401);
-    const ts = nowSec();
-    const membership = await resolveAiMembership(env, user.id, ts);
-    const result = await claimDailyBonus(env, user.id, membership, ts);
-    return json({ ok: true, ...result, wallet_points: user.points });
+  if (pathname === "/api/v1/ai/daily-bonus/claim") {
+    const cors = ecosystemCorsHeaders(request, false);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method === "POST") {
+      const user = await resolveUser(request, env);
+      if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401, cors);
+      const ts = nowSec();
+      const membership = await resolveAiMembership(env, user.id, ts);
+      const result = await claimDailyBonus(env, user.id, membership, ts);
+      return json({ ok: true, ...result, wallet_points: user.points }, 200, cors);
+    }
   }
 
   if (pathname === "/api/v1/story/cards" && request.method === "GET") {
