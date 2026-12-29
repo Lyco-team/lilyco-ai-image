@@ -159,7 +159,26 @@ export default function App() {
   useEffect(() => {
     let active = true;
     void imageApi.catalog().then((c) => {
-      if (active) setCatalog(c);
+      if (!active) return;
+      setCatalog(c);
+      try {
+        const tplId = new URLSearchParams(window.location.search).get("template");
+        if (tplId) {
+          const matched = c.templates.find((item) => item.id === tplId)
+            ?? (tplId === "pet-cursor" ? c.templates.find((item) => item.id === "pet-cursor-normal") : undefined);
+          if (matched) {
+            setDraft((prev) => ({
+              ...prev,
+              prompt: matched.prompt,
+              negativePrompt: matched.negative_prompt,
+              modelId: matched.model_id,
+              aspectRatio: matched.aspect_ratio,
+            }));
+          }
+        }
+      } catch {
+        /* ignore */
+      }
     });
     void refreshAccount();
     const onResume = () => {

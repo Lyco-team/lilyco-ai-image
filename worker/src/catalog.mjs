@@ -94,6 +94,58 @@ export const ASPECT_RATIOS = {
 
 export const TEMPLATES = [
   {
+    id: "pet-cursor-normal",
+    title: "宠物鼠标指针 · 正常箭头",
+    title_en: "Pet Cursor · Normal Arrow",
+    category: "宠物指针",
+    category_en: "Pet Cursor",
+    model_id: "nano-banana",
+    aspect_ratio: "1:1",
+    accent: "from-orange-500/30 via-amber-400/20 to-rose-500/30",
+    prompt:
+      "Chibi Q-version Windows mouse cursor icon featuring the cute pet from the reference photo (or a fluffy orange tabby cat if no photo is uploaded), preserving its face shape, ear color, and distinctive fur markings. Draw a crisp white pointer arrow pointing strictly top-left with a clean dark outline; the tiny chibi pet peeks from the right side with both front paws hugging the arrow edge without covering the sharp top-left arrow tip. Isolated single sticker on a pure solid white background, bold clean contour, no text, no drop shadow, no tiny clutter, ultra-readable even when scaled down to 32x32 pixels",
+    negative_prompt: "text, watermark, drop shadow, cluttered background, blurry edges, multiple cursors, cropped arrow tip, realistic photo",
+  },
+  {
+    id: "pet-cursor-link",
+    title: "宠物鼠标指针 · 伸爪指路",
+    title_en: "Pet Cursor · Link Paw",
+    category: "宠物指针",
+    category_en: "Pet Cursor",
+    model_id: "nano-banana",
+    aspect_ratio: "1:1",
+    accent: "from-pink-500/30 via-orange-400/20 to-amber-500/30",
+    prompt:
+      "Chibi Q-version Windows link-select mouse cursor icon matching the pet in the reference image, keeping the exact same face shape, fur markings, and bold dark outline style. The adorable chibi pet extends one cute paw pointing clearly upward-left toward the top-left corner like a hand pointer cursor. Isolated single sticker on a pure solid white background, crisp bold contour, no text, no shadow, no extra props, crystal clear at 32x32 pixels",
+    negative_prompt: "text, watermark, drop shadow, cluttered background, extra limbs, blurry, realistic photo",
+  },
+  {
+    id: "pet-cursor-text",
+    title: "宠物鼠标指针 · 工字文本",
+    title_en: "Pet Cursor · Text I-Beam",
+    category: "宠物指针",
+    category_en: "Pet Cursor",
+    model_id: "nano-banana",
+    aspect_ratio: "1:1",
+    accent: "from-sky-500/30 via-indigo-400/20 to-violet-500/30",
+    prompt:
+      "Chibi Q-version Windows text-select I-beam mouse cursor icon matching the pet in the reference image, keeping the same face shape, fur pattern, and clean bold outline. A crisp vertical white I-beam bar in the center with a dark outline, with the tiny chibi pet's curious half-face peeking out cheerfully from the right side of the bar. Isolated single icon on a pure solid white background, no text, no shadow, sharp minimal silhouette readable at 32x32 pixels",
+    negative_prompt: "text, letters, watermark, drop shadow, cluttered background, blurry, realistic photo",
+  },
+  {
+    id: "pet-cursor-busy",
+    title: "宠物鼠标指针 · 趴睡吹泡泡",
+    title_en: "Pet Cursor · Sleeping Busy",
+    category: "宠物指针",
+    category_en: "Pet Cursor",
+    model_id: "nano-banana",
+    aspect_ratio: "1:1",
+    accent: "from-violet-500/30 via-fuchsia-400/20 to-pink-500/30",
+    prompt:
+      "Chibi Q-version Windows busy mouse cursor icon matching the pet in the reference image, keeping the exact same fur pattern and clean bold outline. The tiny chibi pet is curled up fast asleep with happy closed eyes and a cute translucent light-blue sleep bubble puffing from its nose. Isolated single sticker centered on a pure solid white background, crisp bold outline, no text, no Zzz letters, no shadow, crystal clear at 32x32 pixels",
+    negative_prompt: "text, letters, Zzz, watermark, drop shadow, cluttered background, blurry, realistic photo",
+  },
+  {
     id: "cyber-rain",
     title: "赛博雨夜少女",
     title_en: "Cyberpunk Rainy Night Girl",
