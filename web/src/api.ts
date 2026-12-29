@@ -5,10 +5,28 @@ import type {
   AssistResult,
   CatalogResponse,
   ChatMessage,
+  DailyBonusState,
   ImageJob,
   ReferenceMode,
   ReversePromptResult,
+  StoryCard,
+  StoryModelOption,
+  StoryTurnResult,
 } from "./types";
+
+export class PointsShortfallError extends Error {
+  readonly code = "E_POINTS";
+  readonly shortfallPoints: number;
+  readonly dailyBonus?: DailyBonusState;
+  constructor(message: string, shortfallPoints = 10, dailyBonus?: DailyBonusState) {
+    super(message);
+    this.name = "PointsShortfallError";
+    this.shortfallPoints = shortfallPoints;
+    this.dailyBonus = dailyBonus;
+  }
+}
+
+const WALLET_API_ORIGIN = "https://lilyco42.top";
 
 const FALLBACK_CATALOG: CatalogResponse = {
   models: [
@@ -207,6 +225,7 @@ export const imageApi = {
         free_trial_limit?: number;
         free_trials_remaining?: number;
         ai_membership?: AiMembershipSummary;
+        daily_bonus?: DailyBonusState;
       };
       if (!data.ok || !data.user) return null;
       return {
@@ -215,6 +234,7 @@ export const imageApi = {
         free_trial_limit: Number(data.free_trial_limit ?? 2),
         free_trials_remaining: Number(data.free_trials_remaining ?? 0),
         ai_membership: data.ai_membership,
+        daily_bonus: data.daily_bonus,
       };
     } catch {
       return null;
@@ -319,11 +339,174 @@ export const imageApi = {
       credentials: "include",
       body: JSON.stringify(body),
     });
-    const data = (await resp.json()) as { ok?: boolean; job?: ImageJob; message?: string };
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      job?: ImageJob;
+      code?: string;
+      shortfall_points?: number;
+      daily_bonus?: DailyBonusState;
+      message?: string;
+    };
+    if (resp.status === 402 && data.code === "E_POINTS") {
+      throw new PointsShortfallError(
+        data.message ?? "积分不足，请先领取今日体验点或充值积分",
+        Number(data.shortfall_points ?? 10),
+        data.daily_bonus,
+      );
+    }
     if (!resp.ok || !data.ok || !data.job) {
       throw new Error(data.message ?? `生成失败（HTTP ${resp.status}）`);
     }
     return data.job;
+  },
+
+  async claimDailyBonus(): Promise<{ newly_claimed: boolean; daily_bonus: DailyBonusState; wallet_points: number }> {
+    const resp = await fetch("/api/v1/ai/daily-bonus/claim", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      newly_claimed?: boolean;
+      daily_bonus?: DailyBonusState;
+      wallet_points?: number;
+      message?: string;
+    };
+    if (!resp.ok || !data.ok || !data.daily_bonus) {
+      throw new Error(data.message ?? "领取每日体验点失败");
+    }
+    return {
+      newly_claimed: Boolean(data.newly_claimed),
+      daily_bonus: data.daily_bonus,
+      wallet_points: Number(data.wallet_points ?? 0),
+    };
+  },
+
+  async storyCatalog(): Promise<{ cards: StoryCard[]; models: StoryModelOption[] }> {
+    const resp = await fetch("/api/v1/story/cards", { headers: { Accept: "application/json" } });
+    if (!resp.ok) return { cards: [], models: [] };
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      cards?: StoryCard[];
+      models?: StoryModelOption[];
+    };
+    return {
+      cards: Array.isArray(data.cards) ? data.cards : [],
+      models: Array.isArray(data.models) ? data.models : [],
+    };
+  },
+
+  async storyTurn(payload: {
+    model: string;
+    card: Pick<StoryCard, "name" | "world" | "persona" | "scenario" | "style">;
+    history: { role: "user" | "assistant"; content: string }[];
+    action: string;
+    locale: string;
+  }): Promise<StoryTurnResult> {
+    const resp = await fetch("/api/v1/story/turn", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    const data = (await resp.json().catch(() => ({}))) as StoryTurnResult & {
+      ok?: boolean;
+      code?: string;
+      shortfall_points?: number;
+      message?: string;
+    };
+    if (resp.status === 402 && data.code === "E_POINTS") {
+      throw new PointsShortfallError(
+        data.message ?? "体验点与积分不足，立即充值继续剧情",
+        Number(data.shortfall_points ?? 5),
+        data.daily_bonus,
+      );
+    }
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.message ?? `剧情推进失败（HTTP ${resp.status}）`);
+    }
+    return data;
+  },
+
+  async createWechatTopup(amountFen: number, planName: string): Promise<{
+    order_no: string;
+    code_url: string;
+    amount_fen: number;
+    points_credit: number;
+  }> {
+    const ref = `draw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const resp = await fetch(`${WALLET_API_ORIGIN}/wallet-api/api/payments/wechat/intents`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({ amount_fen: amountFen, reference: ref, plan_name: planName }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      order_no?: string;
+      code_url?: string;
+      amount_fen?: number;
+      points_credit?: number;
+      message?: string;
+    };
+    if (!resp.ok || !data.ok || !data.code_url || !data.order_no) {
+      throw new Error(data.message ?? "微信收款码生成失败，请稍后重试");
+    }
+    return {
+      order_no: data.order_no,
+      code_url: data.code_url,
+      amount_fen: Number(data.amount_fen ?? amountFen),
+      points_credit: Number(data.points_credit ?? Math.round(amountFen / 10)),
+    };
+  },
+
+  async checkWechatTopup(orderNo: string): Promise<{ status: string }> {
+    const resp = await fetch(
+      `${WALLET_API_ORIGIN}/wallet-api/api/payments/wechat/orders/${encodeURIComponent(orderNo)}/check`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        credentials: "include",
+        body: JSON.stringify({ order_no: orderNo }),
+      },
+    );
+    const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; status?: string };
+    return { status: String(data.status || "pending") };
+  },
+
+  async createAlipayTopup(amountCny: number, planName: string): Promise<{
+    order_no: string;
+    payment_url: string;
+    points_credit: number;
+  }> {
+    const ref = `draw_ap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const resp = await fetch(`${WALLET_API_ORIGIN}/wallet-api/api/payments/alipay/intents`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+      body: JSON.stringify({
+        amount_cny: amountCny,
+        reference: ref,
+        plan_name: planName,
+        return_url: window.location.href,
+      }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      order_no?: string;
+      payment_url?: string;
+      points_credit?: number;
+      message?: string;
+    };
+    if (!resp.ok || !data.ok || !data.payment_url || !data.order_no) {
+      throw new Error(data.message ?? "支付宝收银台创建失败，请稍后重试");
+    }
+    return {
+      order_no: data.order_no,
+      payment_url: data.payment_url,
+      points_credit: Number(data.points_credit ?? Math.round(amountCny * 10)),
+    };
   },
 
   async chat(

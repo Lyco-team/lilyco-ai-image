@@ -1,5 +1,6 @@
 import { extractSessionToken, handleSyncWebhook, readWalletPoints, resolveUser } from "./auth.mjs";
 import { ASPECT_RATIOS, FREE_TRIAL_LIMIT, MODEL_BY_ID, MODELS, TEMPLATES } from "./catalog.mjs";
+import { claimDailyBonus, readDailyBonus, spendDailyBonus } from "./daily_bonus.mjs";
 import {
   createUserApiKey,
   listUserApiKeys,
@@ -13,7 +14,8 @@ import {
   readDailyAiUsage,
   resolveAiMembership,
 } from "./membership.mjs";
-import { llmsTxt, openapiDocument } from "./openapi.mjs";
+import { docsHtml, llmsTxt, openapiDocument } from "./openapi.mjs";
+import { handleStoryTurn, STORY_CARDS, STORY_MODELS } from "./story.mjs";
 import {
   chatCompletionUpstream,
   embeddingsUpstream,
@@ -816,18 +818,28 @@ async function handleGenerate(request, env) {
     resolveAiMembership(env, user.id, ts),
     readDailyAiUsage(env, user.id),
   ]);
+  const dailyBonus = await readDailyBonus(env, user.id, membership, ts);
   const hasLiveBackend = Boolean(env.IMAGE_API_KEY || env.AI);
   const memberFreeAvailable = hasLiveBackend && membership.image_free_daily > usage.image_free_calls;
   const isFreeTrial = Boolean(!memberFreeAvailable && env.DB && hasLiveBackend && completedCount < FREE_TRIAL_LIMIT);
   const discountedCost = Math.max(1, Math.round(model.points_cost * membership.image_discount));
   const effectivePointsCost = memberFreeAvailable || isFreeTrial ? 0 : discountedCost;
+  const bonusAvailable = model.allow_bonus_points ? dailyBonus.remaining_points : 0;
 
-  if (hasLiveBackend && env.DB && effectivePointsCost > 0 && user.points < effectivePointsCost) {
+  if (hasLiveBackend && env.DB && effectivePointsCost > 0 && bonusAvailable + user.points < effectivePointsCost) {
+    const shortfall = Math.max(1, effectivePointsCost - (bonusAvailable + user.points));
     return json(
       {
         ok: false,
         code: "E_POINTS",
-        message: `积分不足（需要 ${effectivePointsCost} 积分，当前 ${user.points} 积分），可前往充值积分或开通 AI 会员享每日免费生图与最高 5 折积分`,
+        effective_cost: effectivePointsCost,
+        wallet_points: user.points,
+        bonus_points: bonusAvailable,
+        shortfall_points: shortfall,
+        daily_bonus: dailyBonus,
+        message: !dailyBonus.claimed && model.allow_bonus_points
+          ? `积分不足（需要 ${effectivePointsCost} 点，当前钱包 ${user.points} 点）。可先领今日免费 ${dailyBonus.grant_amount} 体验点，或微信/支付宝快速充值！`
+          : `积分不足（需要 ${effectivePointsCost} 积分，当前可用 ${bonusAvailable + user.points} 点），点击立即微信/支付宝扫码 5 元起补充积分`,
       },
       402,
     );
@@ -881,7 +893,15 @@ async function handleGenerate(request, env) {
     created_at: createdAt,
   };
 
+  let bonusUsed = 0;
+  let walletCost = 0;
   if (env.DB) {
+    if (job.points_cost > 0) {
+      if (model.allow_bonus_points && bonusAvailable > 0) {
+        bonusUsed = await spendDailyBonus(env, user.id, job.points_cost, createdAt);
+      }
+      walletCost = Math.max(0, job.points_cost - bonusUsed);
+    }
     const stmts = [
       env.DB.prepare(
         `INSERT INTO image_jobs
@@ -906,12 +926,12 @@ async function handleGenerate(request, env) {
         job.created_at,
       ),
     ];
-    if (job.points_cost > 0) {
+    if (walletCost > 0) {
       stmts.push(
         env.DB.prepare(
           `INSERT INTO points_ledger(user_id, delta, kind, reference, reason, created_at)
            VALUES (?1, ?2, 'ai_image', ?3, ?4, ?5)`,
-        ).bind(user.id, -job.points_cost, `ai_image:${job.id}`, `AI 绘图 · ${model.name}`, createdAt),
+        ).bind(user.id, -walletCost, `ai_image:${job.id}`, `AI 绘图 · ${model.name}`, createdAt),
       );
     }
     for (const stmt of stmts) await stmt.run();
@@ -926,6 +946,8 @@ async function handleGenerate(request, env) {
       job,
       free_trial: isFreeTrial,
       member_free: memberFreeAvailable,
+      bonus_used: bonusUsed,
+      wallet_cost: walletCost,
       free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - (completedCount + 1)),
     },
     201,
@@ -990,6 +1012,7 @@ async function handleMe(request, env) {
     resolveAiMembership(env, user.id, ts),
     readDailyAiUsage(env, user.id),
   ]);
+  const dailyBonus = await readDailyBonus(env, user.id, membership, ts);
   return json({
     ok: true,
     user: { id: user.id, username: user.username, email: user.email },
@@ -997,6 +1020,7 @@ async function handleMe(request, env) {
     free_trial_limit: FREE_TRIAL_LIMIT,
     free_trials_remaining: Math.max(0, FREE_TRIAL_LIMIT - completedCount),
     ai_membership: buildQuotaSummary(membership, usage),
+    daily_bonus: dailyBonus,
   });
 }
 
@@ -1099,6 +1123,17 @@ export async function handleRequest(request, env = {}) {
     return json(openapiDocument(url.origin), 200, { "Cache-Control": "public, max-age=300" });
   }
 
+  if ((pathname === "/docs" || pathname === "/docs/") && (request.method === "GET" || request.method === "HEAD")) {
+    return new Response(request.method === "HEAD" ? null : docsHtml(url.origin), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   if (pathname === "/llms.txt" && request.method === "GET") {
     return new Response(llmsTxt(url.origin), {
       status: 200,
@@ -1120,8 +1155,51 @@ export async function handleRequest(request, env = {}) {
       chat_models: CHAT_MODELS.map((m) => m.id),
       tts_enabled: Boolean(env.IMAGE_API_KEY),
       img2img_enabled: Boolean(env.IMAGE_API_KEY),
+      story_enabled: true,
+      daily_bonus_enabled: true,
       models_count: MODELS.length,
     });
+  }
+
+  if (pathname === "/api/v1/ai/daily-bonus" && request.method === "GET") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401);
+    const ts = nowSec();
+    const membership = await resolveAiMembership(env, user.id, ts);
+    const dailyBonus = await readDailyBonus(env, user.id, membership, ts);
+    return json({ ok: true, daily_bonus: dailyBonus, wallet_points: user.points });
+  }
+
+  if (pathname === "/api/v1/ai/daily-bonus/claim" && request.method === "POST") {
+    const user = await resolveUser(request, env);
+    if (!user) return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号领取每日免费体验点" }, 401);
+    const ts = nowSec();
+    const membership = await resolveAiMembership(env, user.id, ts);
+    const result = await claimDailyBonus(env, user.id, membership, ts);
+    return json({ ok: true, ...result, wallet_points: user.points });
+  }
+
+  if (pathname === "/api/v1/story/cards" && request.method === "GET") {
+    return json(
+      { ok: true, cards: STORY_CARDS, models: STORY_MODELS },
+      200,
+      { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" },
+    );
+  }
+
+  if (pathname === "/api/v1/story/turn" && request.method === "POST") {
+    const user = await resolveUser(request, env);
+    if (!user) {
+      return json({ ok: false, code: "E_UNAUTHORIZED", message: "请先登录 Lilyco 账号开始 AI 交互小说" }, 401);
+    }
+    try {
+      return await handleStoryTurn(request, env, user, json);
+    } catch (err) {
+      return json(
+        { ok: false, code: "E_UPSTREAM", message: err instanceof Error ? err.message : "剧情生成失败，请稍后重试" },
+        502,
+      );
+    }
   }
 
   if ((pathname === "/api/v1/image/me" || pathname === "/api/v1/ai/me") && request.method === "GET") {

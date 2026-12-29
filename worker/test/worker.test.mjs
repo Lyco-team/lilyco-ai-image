@@ -797,3 +797,182 @@ test("POST /api/v1/image/reverse-prompt and dual-image character_swap generation
     globalThis.fetch = origFetch;
   }
 });
+
+test("Daily expiring bonus claim + spend-before-wallet works for story turns & image generation", async () => {
+  const bonusRows = new Map();
+  const ledgerRows = [];
+  const imageRows = [
+    { id: "prev1", user_id: 88, status: "completed" },
+    { id: "prev2", user_id: 88, status: "completed" },
+  ];
+  const db = {
+    prepare(sql) {
+      const exec = (args = []) => ({
+        async first() {
+          if (sql.includes("FROM ai_daily_bonus")) {
+            return bonusRows.get(`${args[0]}:${args[1]}`) ?? null;
+          }
+          if (sql.includes("COUNT(*) AS cnt FROM image_jobs")) {
+            return { cnt: imageRows.filter((r) => r.user_id === args[0] && r.status === "completed").length };
+          }
+          if (sql.includes("SUM(delta)")) {
+            return { total: ledgerRows.filter((r) => r.user_id === args[0]).reduce((s, r) => s + r.delta, 0) };
+          }
+          return null;
+        },
+        async all() {
+          return { results: [] };
+        },
+        async run() {
+          if (sql.includes("INSERT OR IGNORE INTO ai_daily_bonus")) {
+            const key = `${args[0]}:${args[1]}`;
+            if (bonusRows.has(key)) return { meta: { changes: 0 } };
+            bonusRows.set(key, { user_id: args[0], day_ymd: args[1], granted_points: args[2], spent_points: 0 });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("UPDATE ai_daily_bonus") && sql.includes("spent_points = spent_points +")) {
+            const key = `${args[0]}:${args[1]}`;
+            const row = bonusRows.get(key);
+            if (!row || row.granted_points - row.spent_points < args[2]) return { meta: { changes: 0 } };
+            row.spent_points += args[2];
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("INSERT INTO points_ledger")) {
+            ledgerRows.push({ user_id: args[0], delta: args[1], reference: args[2] });
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("INSERT INTO image_jobs")) {
+            imageRows.push({ id: args[0], user_id: args[1], status: "completed" });
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 1 } };
+        },
+      });
+      return { bind: (...args) => exec(args), run: () => exec().run() };
+    },
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          model: "gemini-3.8-flash",
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  narrative: "雨滴敲打百叶窗，林汐压低声音把终端推向你。",
+                  choices: ["查看签名", "关灯撤离", "追问真相"],
+                  scene_prompt: "cyberpunk detective office rain midnight",
+                  mood: "暗流涌动",
+                  status_cue: "线索 +1",
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/images/generations")) {
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "iVBORw0KGgo=", content_type: "image/png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ ok: true, user: { id: 88, username: "storyfan", email: "s@b.c", points: 0 } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  try {
+    const env = {
+      DB: db,
+      ACCOUNT_API_BASE: "https://lilyco42.top",
+      IMAGE_API_BASE: "https://relay.example.com/v1",
+      IMAGE_API_KEY: "relay-secret",
+    };
+
+    // 1. Story catalog works publicly
+    const cardsRes = await handleRequest(new Request("https://draw.lilyco42.top/api/v1/story/cards"), env);
+    assert.equal(cardsRes.status, 200);
+    const cardsJson = await cardsRes.json();
+    assert.ok(cardsJson.cards.length >= 6);
+    assert.ok(cardsJson.models.length >= 3);
+
+    // 2. Story turn before claiming bonus with 0 wallet points returns 402 E_POINTS
+    const blocked = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/story/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ action: "推开门", model: "gemini-3.8-flash" }),
+      }),
+      env,
+    );
+    assert.equal(blocked.status, 402);
+    const blockedJson = await blocked.json();
+    assert.equal(blockedJson.code, "E_POINTS");
+    assert.equal(blockedJson.daily_bonus.claimed, false);
+
+    // 3. Claim daily expiring bonus (20 pts) idempotently
+    const claim1 = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/daily-bonus/claim", {
+        method: "POST",
+        headers: { Authorization: "Bearer tok" },
+      }),
+      env,
+    );
+    assert.equal(claim1.status, 200);
+    const claim1Json = await claim1.json();
+    assert.equal(claim1Json.newly_claimed, true);
+    assert.equal(claim1Json.daily_bonus.remaining_points, 20);
+
+    const claim2 = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/ai/daily-bonus/claim", {
+        method: "POST",
+        headers: { Authorization: "Bearer tok" },
+      }),
+      env,
+    );
+    const claim2Json = await claim2.json();
+    assert.equal(claim2Json.newly_claimed, false);
+    assert.equal(claim2Json.daily_bonus.remaining_points, 20);
+
+    // 4. Story turn now spends 1 daily bonus pt and 0 wallet pts
+    const turnRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/story/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ action: "查看签名", model: "gemini-3.8-flash" }),
+      }),
+      env,
+    );
+    assert.equal(turnRes.status, 200);
+    const turnJson = await turnRes.json();
+    assert.equal(turnJson.bonus_used, 1);
+    assert.equal(turnJson.wallet_cost, 0);
+    assert.equal(turnJson.daily_bonus.remaining_points, 19);
+    assert.equal(turnJson.choices.length, 3);
+    assert.equal(turnJson.scene_prompt, "cyberpunk detective office rain midnight");
+
+    // 5. Image generation (nano-banana = 10 pts) spends 10 daily bonus pts and 0 wallet pts!
+    const imgRes = await handleRequest(
+      new Request("https://draw.lilyco42.top/api/v1/image/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
+        body: JSON.stringify({ prompt: "cyberpunk detective rain", model_id: "nano-banana", aspect_ratio: "3:4" }),
+      }),
+      env,
+    );
+    assert.equal(imgRes.status, 201);
+    const imgJson = await imgRes.json();
+    assert.equal(imgJson.bonus_used, 10);
+    assert.equal(imgJson.wallet_cost, 0);
+    assert.equal(ledgerRows.length, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

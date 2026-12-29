@@ -103,6 +103,58 @@ export interface AiMembershipSummary {
   daily_remaining: { flash: number; pro: number; image_free: number; tts: number };
 }
 
+export interface DailyBonusState {
+  day_ymd: string;
+  claimed: boolean;
+  grant_amount: number;
+  granted_points: number;
+  spent_points: number;
+  remaining_points: number;
+  reset_at: number;
+  seconds_until_reset: number;
+}
+
+export interface StoryModelOption {
+  id: string;
+  name: string;
+  points_cost: number;
+  member_points_cost: number;
+  badge: string;
+  tagline: string;
+}
+
+export interface StoryCard {
+  id: string;
+  name: string;
+  category: string;
+  tags: string[];
+  accent: string;
+  tagline: string;
+  world: string;
+  persona: string;
+  scenario: string;
+  opening: string;
+  opening_choices: string[];
+  opening_scene_prompt: string;
+  style: string;
+  avatar_data_url?: string;
+  imported?: boolean;
+}
+
+export interface StoryTurnResult {
+  model: string;
+  narrative: string;
+  choices: string[];
+  scene_prompt: string;
+  mood: string;
+  status_cue: string;
+  turn_cost: number;
+  bonus_used: number;
+  wallet_cost: number;
+  daily_bonus?: DailyBonusState;
+  wallet_points?: number;
+}
+
 export interface AiApiKeyItem {
   id: string;
   label: string;
@@ -128,4 +180,5 @@ export interface AccountProfile {
   free_trial_limit?: number;
   free_trials_remaining?: number;
   ai_membership?: AiMembershipSummary;
+  daily_bonus?: DailyBonusState;
 }

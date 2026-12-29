@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BookOpen,
   Globe,
   Images,
   Keyboard,
@@ -16,7 +17,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { imageApi } from "./api";
+import { imageApi, PointsShortfallError } from "./api";
 import {
   readLanguagePref,
   resolveLocale,
@@ -27,6 +28,9 @@ import {
 } from "./i18n";
 import type { AccountProfile, AssistResult, CatalogResponse, ImageJob, InspirationTemplate } from "./types";
 import { StudioTab, type StudioDraft } from "./features/StudioTab";
+import { StoryTab } from "./features/StoryTab";
+import { DailyBonusBanner } from "./features/DailyBonusBanner";
+import { QuickTopupModal } from "./features/QuickTopupModal";
 import { AiChatTab } from "./features/AiChatTab";
 import { AssistTab } from "./features/AssistTab";
 import { TemplatesTab } from "./features/TemplatesTab";
@@ -34,17 +38,30 @@ import { GalleryTab } from "./features/GalleryTab";
 import { ToolsTab } from "./features/ToolsTab";
 import { LoginModal } from "./features/LoginModal";
 
-type TabId = "studio" | "chat" | "assist" | "templates" | "gallery" | "tools";
+type TabId = "studio" | "story" | "chat" | "assist" | "templates" | "gallery" | "tools";
 type ThemeMode = "light" | "dark";
 
-const TABS: { id: TabId; labelKey: MessageKey; icon: typeof Sparkles }[] = [
+const TABS: { id: TabId; labelKey?: MessageKey; fallbackLabel?: string; icon: typeof Sparkles }[] = [
   { id: "studio", labelKey: "tabStudio", icon: Sparkles },
+  { id: "story", fallbackLabel: "AI 交互小说", icon: BookOpen },
   { id: "chat", labelKey: "tabChat", icon: MessageSquare },
   { id: "assist", labelKey: "tabAssist", icon: Wand2 },
   { id: "templates", labelKey: "tabTemplates", icon: LayoutGrid },
   { id: "gallery", labelKey: "tabGallery", icon: Images },
   { id: "tools", labelKey: "tabTools", icon: Sliders },
 ];
+
+function readInitialTab(): TabId {
+  try {
+    const q = new URLSearchParams(window.location.search).get("tab");
+    if (q && ["studio", "story", "chat", "assist", "templates", "gallery", "tools"].includes(q)) {
+      return q as TabId;
+    }
+  } catch {
+    /* ignore */
+  }
+  return "studio";
+}
 
 function readCookie(name: string): string | null {
   try {
@@ -91,8 +108,11 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [langPref, setLangPref] = useState<LanguagePref>(readLanguagePref);
   const locale = resolveLocale(langPref);
-  const [tab, setTab] = useState<TabId>("studio");
+  const [tab, setTab] = useState<TabId>(readInitialTab);
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
+  const [claimingBonus, setClaimingBonus] = useState(false);
+  const [topupOpen, setTopupOpen] = useState(false);
+  const [topupReason, setTopupReason] = useState<string | null>(null);
   const [draft, setDraft] = useState<StudioDraft>({
     modelId: "nano-banana",
     aspectRatio: "3:4",
@@ -174,10 +194,42 @@ export default function App() {
     (next: TabId) => {
       setTab(next);
       const found = TABS.find((item) => item.id === next);
-      if (found) setAnnouncement(`${t(locale, "announcedTab")} ${t(locale, found.labelKey)}`);
+      if (found) {
+        const label = found.labelKey ? t(locale, found.labelKey) : (found.fallbackLabel ?? next);
+        setAnnouncement(`${t(locale, "announcedTab")} ${label}`);
+      }
     },
     [locale],
   );
+
+  const handleClaimDailyBonus = useCallback(async () => {
+    if (!profile) {
+      setLoginOpen(true);
+      return;
+    }
+    if (claimingBonus) return;
+    setClaimingBonus(true);
+    try {
+      const res = await imageApi.claimDailyBonus();
+      setProfile((prev) =>
+        prev ? { ...prev, points: res.wallet_points, daily_bonus: res.daily_bonus } : prev,
+      );
+      setAnnouncement(
+        res.newly_claimed
+          ? `已领取今日 ${res.daily_bonus.granted_points} 体验点`
+          : "今日体验点已领取",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "领取每日体验点失败");
+    } finally {
+      setClaimingBonus(false);
+    }
+  }, [claimingBonus, profile]);
+
+  const openTopupModal = useCallback((reason?: string) => {
+    setTopupReason(reason ?? null);
+    setTopupOpen(true);
+  }, []);
 
   const handleGenerate = useCallback(async () => {
     const refs = [draft.referenceImage, draft.subjectImage].filter((x): x is string => Boolean(x));
@@ -210,10 +262,13 @@ export default function App() {
       const msg = err instanceof Error ? err.message : t(locale, "genFailed");
       setError(msg);
       setAnnouncement(msg);
+      if (err instanceof PointsShortfallError) {
+        openTopupModal(msg);
+      }
     } finally {
       setBusy(false);
     }
-  }, [busy, draft, locale, profile, refreshAccount]);
+  }, [busy, draft, locale, openTopupModal, profile, refreshAccount]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -375,15 +430,20 @@ export default function App() {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <a
-              href="https://lilyco42.top/#/wallet"
+            <button
+              type="button"
+              onClick={() => (profile ? openTopupModal() : setLoginOpen(true))}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-accent-container)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90"
             >
               <Wallet className="h-3.5 w-3.5" />
               {profile
-                ? `${profile.points.toLocaleString(locale)} ${t(locale, "walletPoints")}`
+                ? `${profile.points.toLocaleString(locale)} ${t(locale, "walletPoints")}${
+                    profile.daily_bonus?.remaining_points
+                      ? ` + ${profile.daily_bonus.remaining_points}体验`
+                      : ""
+                  }`
                 : t(locale, "walletLabel")}
-            </a>
+            </button>
             {profile ? (
               <div className="inline-flex items-center gap-1.5">
                 <a
@@ -419,8 +479,16 @@ export default function App() {
           aria-label={t(locale, "navLabel")}
           className="mx-auto flex max-w-6xl flex-wrap items-center gap-1.5 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-2"
         >
-          {TABS.map(({ id, labelKey, icon: Icon }) => {
+          {TABS.map(({ id, labelKey, fallbackLabel, icon: Icon }) => {
             const active = tab === id;
+            const label =
+              id === "story"
+                ? locale === "en"
+                  ? "AI Story"
+                  : "AI 交互小说"
+                : labelKey
+                  ? t(locale, labelKey)
+                  : (fallbackLabel ?? id);
             return (
               <button
                 key={id}
@@ -434,7 +502,12 @@ export default function App() {
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {t(locale, labelKey)}
+                {label}
+                {id === "story" && (
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    NEW
+                  </span>
+                )}
                 {id === "gallery" && jobs.length > 0 && (
                   <span className="rounded-full bg-[var(--lyco-sys-surface-container-high)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--lyco-sys-on-surface)]">
                     {jobs.length}
@@ -452,6 +525,14 @@ export default function App() {
         tabIndex={-1}
         className="mx-auto max-w-6xl px-4 py-6 outline-none pb-[max(2rem,env(safe-area-inset-bottom))]"
       >
+        <DailyBonusBanner
+          locale={locale}
+          profile={profile}
+          claiming={claimingBonus}
+          onClaim={() => void handleClaimDailyBonus()}
+          onOpenLogin={() => setLoginOpen(true)}
+          onOpenTopup={() => openTopupModal()}
+        />
         {tab === "studio" && catalog && (
           <StudioTab
             locale={locale}
@@ -467,6 +548,16 @@ export default function App() {
               onOpenChat: () => selectTab("chat"),
               onOpenLogin: () => setLoginOpen(true),
             }}
+          />
+        )}
+        {tab === "story" && (
+          <StoryTab
+            locale={locale}
+            profile={profile}
+            onOpenLogin={() => setLoginOpen(true)}
+            onOpenTopup={(reason) => openTopupModal(reason)}
+            onClaimBonus={() => void handleClaimDailyBonus()}
+            onRefreshAccount={() => void refreshAccount()}
           />
         )}
         {tab === "chat" && (
@@ -509,6 +600,14 @@ export default function App() {
         locale={locale}
         onClose={() => setLoginOpen(false)}
         onSuccess={() => void refreshAccount()}
+      />
+
+      <QuickTopupModal
+        open={topupOpen}
+        locale={locale}
+        reason={topupReason}
+        onClose={() => setTopupOpen(false)}
+        onPaid={() => void refreshAccount()}
       />
 
       {shortcutsOpen && (
