@@ -917,7 +917,7 @@ test("Daily expiring bonus claim + spend-before-wallet works for story turns & i
     assert.equal(blockedJson.code, "E_POINTS");
     assert.equal(blockedJson.daily_bonus.claimed, false);
 
-    // 3. Claim daily expiring bonus (20 pts) idempotently
+    // 3. Claim daily expiring bonus (60-120 blind-box pts) idempotently
     const claim1 = await handleRequest(
       new Request("https://draw.lilyco42.top/api/v1/ai/daily-bonus/claim", {
         method: "POST",
@@ -928,7 +928,8 @@ test("Daily expiring bonus claim + spend-before-wallet works for story turns & i
     assert.equal(claim1.status, 200);
     const claim1Json = await claim1.json();
     assert.equal(claim1Json.newly_claimed, true);
-    assert.equal(claim1Json.daily_bonus.remaining_points, 20);
+    const granted = claim1Json.daily_bonus.remaining_points;
+    assert.ok(granted >= 60 && granted <= 120, `expected 60..=120, got ${granted}`);
 
     const claim2 = await handleRequest(
       new Request("https://draw.lilyco42.top/api/v1/ai/daily-bonus/claim", {
@@ -937,9 +938,10 @@ test("Daily expiring bonus claim + spend-before-wallet works for story turns & i
       }),
       env,
     );
+    assert.equal(claim2.status, 200);
     const claim2Json = await claim2.json();
     assert.equal(claim2Json.newly_claimed, false);
-    assert.equal(claim2Json.daily_bonus.remaining_points, 20);
+    assert.equal(claim2Json.daily_bonus.remaining_points, granted);
 
     // 4. Story turn now spends 1 daily bonus pt and 0 wallet pts
     const turnRes = await handleRequest(
@@ -954,7 +956,7 @@ test("Daily expiring bonus claim + spend-before-wallet works for story turns & i
     const turnJson = await turnRes.json();
     assert.equal(turnJson.bonus_used, 1);
     assert.equal(turnJson.wallet_cost, 0);
-    assert.equal(turnJson.daily_bonus.remaining_points, 19);
+    assert.equal(turnJson.daily_bonus.remaining_points, granted - 1);
     assert.equal(turnJson.choices.length, 3);
     assert.equal(turnJson.scene_prompt, "cyberpunk detective office rain midnight");
 

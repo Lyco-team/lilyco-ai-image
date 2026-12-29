@@ -3,11 +3,18 @@
 
 const BJ_OFFSET_SEC = 8 * 3600;
 
+export const DAILY_BONUS_RANGE_BY_TIER = {
+  free: { min: 60, max: 120 },
+  go: { min: 90, max: 160 },
+  pro: { min: 140, max: 240 },
+  max: { min: 220, max: 400 },
+};
+
 export const DAILY_BONUS_BY_TIER = {
-  free: 20,
-  go: 40,
-  pro: 60,
-  max: 100,
+  free: 60,
+  go: 90,
+  pro: 140,
+  max: 220,
 };
 
 export function bjDayYmd(nowSec = Math.floor(Date.now() / 1000)) {
@@ -23,9 +30,17 @@ export function bjNextMidnightSec(nowSec = Math.floor(Date.now() / 1000)) {
   return (bjDays + 1) * 86400 - BJ_OFFSET_SEC;
 }
 
-export function resolveDailyGrant(membership) {
+export function resolveDailyRange(membership) {
   const tier = String(membership?.tier || "free").toLowerCase();
-  return DAILY_BONUS_BY_TIER[tier] ?? DAILY_BONUS_BY_TIER.free;
+  return DAILY_BONUS_RANGE_BY_TIER[tier] ?? DAILY_BONUS_RANGE_BY_TIER.free;
+}
+
+export function resolveDailyGrant(membership) {
+  const { min, max } = resolveDailyRange(membership);
+  const span = Math.max(1, max - min + 1);
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return min + (buf[0] % span);
 }
 
 async function ensureDailyBonusTable(env) {
@@ -51,11 +66,13 @@ async function ensureDailyBonusTable(env) {
 export async function readDailyBonus(env, userId, membership, nowSec = Math.floor(Date.now() / 1000)) {
   const dayYmd = bjDayYmd(nowSec);
   const resetAt = bjNextMidnightSec(nowSec);
-  const grantAmount = resolveDailyGrant(membership);
+  const range = resolveDailyRange(membership);
   const base = {
     day_ymd: dayYmd,
     claimed: false,
-    grant_amount: grantAmount,
+    grant_min: range.min,
+    grant_max: range.max,
+    grant_amount: range.max,
     granted_points: 0,
     spent_points: 0,
     remaining_points: 0,
@@ -90,6 +107,7 @@ export async function readDailyBonus(env, userId, membership, nowSec = Math.floo
 
 export async function claimDailyBonus(env, userId, membership, nowSec = Math.floor(Date.now() / 1000)) {
   const dayYmd = bjDayYmd(nowSec);
+  const range = resolveDailyRange(membership);
   const grantAmount = resolveDailyGrant(membership);
   if (!env?.DB || userId == null) {
     const fallback = await readDailyBonus(env, userId, membership, nowSec);
@@ -98,8 +116,8 @@ export async function claimDailyBonus(env, userId, membership, nowSec = Math.flo
   await ensureDailyBonusTable(env);
   const existing = await readDailyBonus(env, userId, membership, nowSec);
   if (existing.claimed) {
-    // If user upgraded tier later today and hasn't received the extra grant yet, top up granted_points.
-    if (grantAmount > existing.granted_points) {
+    // If user upgraded tier later today and their previous grant is below the new tier minimum, top up.
+    if (range.min > existing.granted_points) {
       await env.DB.prepare(
         `UPDATE ai_daily_bonus SET granted_points = ?3, updated_at = ?4
           WHERE user_id = ?1 AND day_ymd = ?2 AND granted_points < ?3`,

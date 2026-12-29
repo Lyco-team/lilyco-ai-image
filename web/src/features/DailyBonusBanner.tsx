@@ -53,8 +53,8 @@ export function DailyBonusBanner({
           <div>
             <p className="font-semibold text-[var(--lyco-sys-on-surface)]">
               {isEn
-                ? "Claim 20 Free Daily Bonus Points Every Day (Resets at 24:00 Beijing Time)"
-                : "每日登录领 20 当日有效体验点 · 免费玩 20 轮 AI 交互小说或画 2 张 Nano Banana 3"}
+                ? "Claim 60–120 Free Daily Bonus Points Every Day (Resets at 24:00 Beijing Time)"
+                : "每日登录抽领 60–120 当日有效体验点 · 免费畅玩 AI 交互小说 & Nano Banana 3 生图"}
             </p>
             <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
               {isEn
@@ -69,7 +69,7 @@ export function DailyBonusBanner({
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-4 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          {isEn ? "Sign in to Claim 20 pts" : "登录领 20 体验点"}
+          {isEn ? "Sign in to Claim 60–120 pts" : "登录领 60–120 体验点"}
         </button>
       </div>
     );
@@ -87,13 +87,13 @@ export function DailyBonusBanner({
           <div>
             <p className="font-semibold text-[var(--lyco-sys-on-surface)]">
               {isEn
-                ? `Today's ${bonus.grant_amount} Daily Bonus Points are ready!`
-                : `今日 ${bonus.grant_amount} 点「当日有效体验点」待领取！`}
+                ? `Today's ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} Daily Bonus Points are ready!`
+                : `今日 ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} 点「当日有效体验点」待抽取！`}
             </p>
             <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
               {isEn
                 ? "Use for AI Interactive Fiction (1 pt/turn) & Nano Banana 3 images. Expires at 24:00 UTC+8."
-                : "可用于 AI 交互小说（1点/轮）与 Nano Banana 3 / Anima 生图，今晚 24:00 清零"}
+                : "随机盲盒掉落 · 可用于 AI 交互小说（1点/轮）与 Nano Banana 3 / Anima 生图，24:00 清零"}
             </p>
           </div>
         </div>
@@ -104,7 +104,9 @@ export function DailyBonusBanner({
           className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-xs font-semibold text-white transition hover:bg-amber-600 disabled:opacity-60"
         >
           {claiming ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Gift className="h-3.5 w-3.5" />}
-          {isEn ? `Claim +${bonus.grant_amount} pts Now` : `一键领取 +${bonus.grant_amount} 点`}
+          {isEn
+            ? `Roll ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} pts Now`
+            : `立即抽领 ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} 点`}
         </button>
       </div>
     );

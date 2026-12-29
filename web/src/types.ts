@@ -106,6 +106,8 @@ export interface AiMembershipSummary {
 export interface DailyBonusState {
   day_ymd: string;
   claimed: boolean;
+  grant_min?: number;
+  grant_max?: number;
   grant_amount: number;
   granted_points: number;
   spent_points: number;
