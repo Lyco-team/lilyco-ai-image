@@ -109,7 +109,7 @@ export function GalleryTab({ locale, jobs, onDelete, onReusePrompt }: GalleryTab
                 </button>
               </div>
               {copiedId === job.id && (
-                <span className="text-[11px] text-[var(--lyco-sys-success-fg)]">{t(locale, "galCopied")}</span>
+                <span className="text-xs text-[var(--lyco-sys-success-fg)]">{t(locale, "galCopied")}</span>
               )}
             </div>
           </Card>

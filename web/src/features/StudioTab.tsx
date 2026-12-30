@@ -150,13 +150,13 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
         <div className="flex items-center gap-2.5 text-xs sm:text-sm">
           <Gift className="h-4 w-4 shrink-0 text-[var(--lyco-sys-accent)]" />
           {!profile ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
               <strong>{tf(locale, "studioGuestLead", { count: freeLimit })}</strong>
-              <span className="text-[var(--lyco-sys-on-surface-variant)]">{t(locale, "studioGuestSub")}</span>
+              <span className="hidden text-[var(--lyco-sys-on-surface-variant)] sm:inline">{t(locale, "studioGuestSub")}</span>
             </span>
           ) : memberFreeLeft > 0 && mem ? (
             <span className="text-[var(--lyco-sys-on-surface)]">
@@ -203,7 +203,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
         {COMMERCIAL_SCENARIOS.map((sc) => {
           const Icon = sc.icon;
           return (
@@ -218,7 +218,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
                   negativePrompt: sc.negativePrompt,
                 })
               }
-              className="flex min-h-11 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-3.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)]"
+              className="flex min-h-11 min-w-[190px] shrink-0 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-2.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)] sm:min-w-0 sm:p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
@@ -227,7 +227,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
                 </span>
                 <Badge tone="emerald">{t(locale, sc.badgeKey)}</Badge>
               </div>
-              <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              <p className="hidden text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)] sm:block">
                 {t(locale, sc.descKey)}
               </p>
             </button>
@@ -236,7 +236,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
         <button
           type="button"
           onClick={actions.onOpenChat}
-          className="flex min-h-11 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-3.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)]"
+          className="flex min-h-11 min-w-[190px] shrink-0 flex-col gap-1 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] p-2.5 text-left transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-surface-container-low)] sm:min-w-0 sm:p-3.5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
@@ -245,13 +245,13 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             </span>
             <Badge tone="indigo">{t(locale, "scMangaBadge")}</Badge>
           </div>
-          <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+          <p className="hidden text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)] sm:block">
             {t(locale, "scMangaDesc")}
           </p>
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--lyco-sys-accent)]/35 bg-[var(--lyco-sys-accent-container)]/50 px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--lyco-sys-accent)]/35 bg-[var(--lyco-sys-accent-container)]/50 px-3 py-2 text-xs sm:px-4 sm:py-2.5">
         <div className="flex flex-wrap items-center gap-2 text-[var(--lyco-sys-on-surface)]">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--lyco-sys-accent)]" />
           <span>
@@ -263,14 +263,14 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
           <button
             type="button"
             onClick={copyPromoCode}
-            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] px-2.5 text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]"
+            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] px-2.5 text-xs font-semibold text-[var(--lyco-sys-on-surface)]"
           >
             {copiedCode ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
             {copiedCode ? t(locale, "promoCopiedX20") : t(locale, "promoCopyX20")}
           </button>
           <a
             href="https://lilyco42.top/#/memberships"
-            className="inline-flex min-h-8 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-[11px] font-semibold text-[var(--lyco-sys-on-primary)]"
+            className="inline-flex min-h-8 items-center rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
           >
             {t(locale, "promoSubscribeNow")}
           </a>
@@ -278,8 +278,8 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="space-y-5 p-4 sm:p-6 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <Card className="flex flex-col gap-4 p-4 sm:gap-5 sm:p-6 lg:col-span-7">
+          <div className="order-4 flex flex-wrap items-center justify-between gap-2 sm:order-1">
             <div>
               <h2 className="text-base font-semibold text-[var(--lyco-sys-on-surface)]">
                 {t(locale, "studioModelTitle")}
@@ -294,7 +294,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="no-scrollbar order-5 flex gap-2 overflow-x-auto pb-1 sm:order-2 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:overflow-visible sm:pb-0">
             {models.map((m) => {
               const selected = m.id === draft.modelId;
               const modelName = isEn ? m.name_en || m.name : m.name;
@@ -306,7 +306,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
                   type="button"
                   aria-pressed={selected}
                   onClick={() => actions.onUpdateDraft({ modelId: m.id })}
-                  className={`flex min-h-11 flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition ${
+                  className={`flex min-h-11 min-w-[210px] shrink-0 flex-col gap-1.5 rounded-2xl border p-3 text-left transition sm:min-w-0 sm:p-3.5 ${
                     selected
                       ? "border-[var(--lyco-sys-accent)] bg-[var(--lyco-sys-accent-container)]"
                       : "border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] hover:border-[var(--lyco-sys-outline)]"
@@ -321,7 +321,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
                       </Badge>
                     </div>
                   </div>
-                  <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+                  <p className="hidden text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)] sm:block">
                     {modelTagline}
                   </p>
                 </button>
@@ -329,7 +329,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             })}
           </div>
 
-          <div className="space-y-2">
+          <div className="order-1 space-y-2 sm:order-3">
             <label
               htmlFor="studio-prompt"
               className="block text-sm font-medium text-[var(--lyco-sys-on-surface)]"
@@ -346,7 +346,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="order-2 space-y-2 sm:order-4">
             <label
               htmlFor="studio-neg"
               className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]"
@@ -363,6 +363,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             />
           </div>
 
+          <div className="order-8 sm:order-5">
           <ReferenceWorkbench
             locale={locale}
             referenceImage={draft.referenceImage || ""}
@@ -374,8 +375,9 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
             onOpenLogin={actions.onOpenLogin}
             reverseTrigger={reverseTrigger}
           />
+          </div>
 
-          <div className="space-y-2">
+          <div className="order-3 space-y-2 sm:order-6">
             <span className="block text-xs font-medium text-[var(--lyco-sys-on-surface-variant)]">
               {t(locale, "studioAspectLabel")}
             </span>
@@ -404,7 +406,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
           {run.error && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--lyco-sys-error-bg)] px-3.5 py-2.5 text-sm text-[var(--lyco-sys-error-fg)]"
+              className="order-6 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--lyco-sys-error-bg)] px-3.5 py-2.5 text-sm text-[var(--lyco-sys-error-fg)] sm:order-7"
             >
               <span>{run.error}</span>
               {(run.error.includes("积分不足") || run.error.toLowerCase().includes("insufficient")) && (
@@ -422,7 +424,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
           <Button
             onClick={actions.onGenerate}
             disabled={run.busy || !canSubmit}
-            className="w-full min-h-12 text-base"
+            className="order-7 w-full min-h-12 text-base sm:order-8"
           >
             {run.busy ? (
               <>
@@ -508,7 +510,7 @@ export function StudioTab({ locale, models, aspectRatios, draft, profile, run, a
                 </div>
               </div>
             ) : (
-              <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-6 text-center">
+              <div className="flex min-h-[140px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--lyco-sys-outline)] bg-[var(--lyco-sys-surface-container-low)] p-4 text-center sm:min-h-[320px] sm:gap-3 sm:p-6">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--lyco-sys-accent-container)] text-[var(--lyco-sys-accent)]">
                   <ImageIcon className="h-6 w-6" />
                 </div>

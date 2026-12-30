@@ -33,15 +33,16 @@
   color-scheme: dark;
 }
 
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 @layer base {
   html,
   body {
-    overflow-x: hidden;
     background: var(--lyco-sys-surface);
     color: var(--lyco-sys-on-surface);
     font-family: "Google Sans Flex", "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
     font-optical-sizing: auto;
-    overscroll-behavior-y: none;
   }
 
   :focus-visible {

@@ -401,20 +401,21 @@ export default function App() {
         {announcement}
       </div>
 
-      <header className="sticky top-0 z-30 border-b border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface)]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <header className="z-30 border-b border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface)]/92 backdrop-blur-md md:sticky md:top-0">
+        <div className="mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
           <div className="flex items-center gap-3">
             <a
               href="https://lilyco42.top/"
+              aria-label={t(locale, "backHome")}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {t(locale, "backHome")}
+              <span className="hidden sm:inline">{t(locale, "backHome")}</span>
             </a>
             <div className="min-w-0">
               <h1 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[var(--lyco-sys-on-surface)] sm:text-base">
                 <Sparkles className="h-4 w-4 shrink-0 text-[var(--lyco-sys-accent)]" />
-                <span>{t(locale, "brandTitle")}</span>
+                <span className="truncate">{t(locale, "brandTitle")}</span>
               </h1>
             </div>
           </div>
@@ -425,7 +426,7 @@ export default function App() {
               onClick={() => setShortcutsOpen(true)}
               aria-label={t(locale, "shortcutsTitle")}
               title="?"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+              className="hidden min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)] sm:inline-flex"
             >
               <Keyboard className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t(locale, "shortcutsBtn")}</span>
@@ -435,7 +436,7 @@ export default function App() {
               onClick={toggleLanguage}
               aria-label={t(locale, "langLabel")}
               title="Ctrl+Shift+L"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+              className="hidden min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)] sm:inline-flex"
             >
               <Globe className="h-3.5 w-3.5" />
               <span>{t(locale, "langButton")}</span>
@@ -452,16 +453,23 @@ export default function App() {
             <button
               type="button"
               onClick={() => (profile ? openTopupModal() : setLoginOpen(true))}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-accent-container)] px-3.5 text-xs font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90"
+              className={`${profile ? "inline-flex" : "hidden sm:inline-flex"} min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-accent-container)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90 sm:px-3.5`}
             >
-              <Wallet className="h-3.5 w-3.5" />
-              {profile
-                ? `${profile.points.toLocaleString(locale)} ${t(locale, "walletPoints")}${
-                    profile.daily_bonus?.remaining_points
-                      ? ` + ${profile.daily_bonus.remaining_points}体验`
-                      : ""
-                  }`
-                : t(locale, "walletLabel")}
+              <Wallet className="h-3.5 w-3.5 shrink-0" />
+              {profile ? (
+                <>
+                  <span className="hidden sm:inline">
+                    {`${profile.points.toLocaleString(locale)} ${t(locale, "walletPoints")}${
+                      profile.daily_bonus?.remaining_points
+                        ? ` + ${profile.daily_bonus.remaining_points}体验`
+                        : ""
+                    }`}
+                  </span>
+                  <span className="sm:hidden">{profile.points.toLocaleString(locale)}</span>
+                </>
+              ) : (
+                t(locale, "walletLabel")
+              )}
             </button>
             {profile ? (
               <div className="inline-flex items-center gap-1.5">
@@ -469,14 +477,14 @@ export default function App() {
                   href="https://lilyco42.top/#/resources"
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)]"
                 >
-                  <User className="h-3.5 w-3.5 text-[var(--lyco-sys-accent)]" />
-                  {profile.user.username}
+                  <User className="h-3.5 w-3.5 shrink-0 text-[var(--lyco-sys-accent)]" />
+                  <span className="hidden sm:inline">{profile.user.username}</span>
                 </a>
                 <button
                   type="button"
                   aria-label={t(locale, "signOut")}
                   onClick={() => void imageApi.logout().then(refreshAccount)}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)]"
+                  className="hidden min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container-high)] hover:text-[var(--lyco-sys-on-surface)] sm:inline-flex"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -485,10 +493,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-4 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90"
+                aria-label={t(locale, "signIn")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-[var(--lyco-sys-primary)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90 sm:px-4"
               >
                 <User className="h-3.5 w-3.5" />
-                {t(locale, "signIn")}
+                <span className="hidden sm:inline">{t(locale, "signIn")}</span>
               </button>
             )}
           </div>
@@ -496,7 +505,7 @@ export default function App() {
 
         <nav
           aria-label={t(locale, "navLabel")}
-          className="mx-auto flex max-w-6xl flex-wrap items-center gap-1.5 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-2"
+          className="no-scrollbar mx-auto flex max-w-6xl flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-[var(--lyco-sys-outline-variant)] px-3 py-1.5 sm:flex-wrap sm:overflow-visible sm:px-4 sm:py-2"
         >
           {TABS.map(({ id, labelKey, fallbackLabel, icon: Icon }) => {
             const active = tab === id;
@@ -514,7 +523,7 @@ export default function App() {
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => selectTab(id)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition ${
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition sm:px-4 ${
                   active
                     ? "bg-[var(--lyco-sys-primary)] text-[var(--lyco-sys-on-primary)]"
                     : "text-[var(--lyco-sys-on-surface-variant)] hover:bg-[var(--lyco-sys-surface-container)] hover:text-[var(--lyco-sys-on-surface)]"
@@ -523,12 +532,12 @@ export default function App() {
                 <Icon className="h-3.5 w-3.5" />
                 {label}
                 {id === "story" && (
-                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white">
                     NEW
                   </span>
                 )}
                 {id === "gallery" && jobs.length > 0 && (
-                  <span className="rounded-full bg-[var(--lyco-sys-surface-container-high)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--lyco-sys-on-surface)]">
+                  <span className="rounded-full bg-[var(--lyco-sys-surface-container-high)] px-1.5 py-0.5 font-mono text-xs text-[var(--lyco-sys-on-surface)]">
                     {jobs.length}
                   </span>
                 )}

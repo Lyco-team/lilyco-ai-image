@@ -272,14 +272,14 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
                       : "mr-auto max-w-[92%] border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] text-[var(--lyco-sys-on-surface)]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
+                  <div className="flex items-center justify-between gap-2 text-xs opacity-75">
                     <span>{m.role === "user" ? t(locale, "chatMe") : m.model || "Gemini"}</span>
                     {m.role === "assistant" && (
                       <button
                         type="button"
                         onClick={() => void handleSpeak(m.content)}
                         disabled={ttsBusy}
-                        className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[11px] hover:bg-[var(--lyco-sys-surface-container)]"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-xs hover:bg-[var(--lyco-sys-surface-container)]"
                       >
                         <Volume2 className="h-3 w-3" />
                         {t(locale, "chatSpeakBtn")}
@@ -340,7 +340,7 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
             <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
               {t(locale, "chatApiKeyDesc")}
             </p>
-            <div className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 py-2 font-mono text-[11px] text-[var(--lyco-sys-on-surface)]">
+            <div className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] px-3 py-2 font-mono text-xs text-[var(--lyco-sys-on-surface)]">
               Base URL: {baseUrl}
             </div>
             <details className="rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-3 py-2 text-xs">
@@ -353,7 +353,7 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
   -H "Content-Type: application/json" \\
   -d '{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"Hello"}]}'`}
               </pre>
-              <p className="mt-1.5 text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+              <p className="mt-1.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
                 {t(locale, "chatQuickStartEndpoints")}
               </p>
             </details>
@@ -375,7 +375,7 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
                 <div className="font-semibold text-[var(--lyco-sys-on-accent-container)]">
                   {t(locale, "chatKeyOnceWarn")}
                 </div>
-                <div className="break-all font-mono text-[11px] text-[var(--lyco-sys-on-accent-container)]">
+                <div className="break-all font-mono text-xs text-[var(--lyco-sys-on-accent-container)]">
                   {newKeySecret}
                 </div>
                 <Button variant="secondary" onClick={() => handleCopy(newKeySecret)} className="min-h-8 px-2.5 text-xs">
@@ -393,7 +393,7 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
                   >
                     <div className="min-w-0">
                       <div className="truncate font-medium text-[var(--lyco-sys-on-surface)]">{k.label}</div>
-                      <div className="font-mono text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+                      <div className="font-mono text-xs text-[var(--lyco-sys-on-surface-variant)]">
                         {k.key_prefix} · {tf(locale, "chatReqCount", { count: k.req_count })}
                       </div>
                     </div>
@@ -498,7 +498,7 @@ export function AiChatTab({ locale, profile, onOpenLogin, onRefreshAccount }: Ai
                       {idx + 1}. {b.speaker ? `[${b.speaker}] ` : ""}
                       {b.translated}
                     </div>
-                    {b.original && <div className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">{b.original}</div>}
+                    {b.original && <div className="text-xs text-[var(--lyco-sys-on-surface-variant)]">{b.original}</div>}
                   </div>
                 ))}
               </div>

@@ -198,7 +198,7 @@ export function QuickTopupModal({ open, locale, reason, onClose, onPaid }: Quick
                         ¥{p.cny}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                           p.hot
                             ? "bg-amber-500 text-white"
                             : "bg-[var(--lyco-sys-surface-card)] text-[var(--lyco-sys-on-surface-variant)]"
@@ -210,7 +210,7 @@ export function QuickTopupModal({ open, locale, reason, onClose, onPaid }: Quick
                     <span className="mt-0.5 font-mono text-xs font-semibold text-[var(--lyco-sys-accent)]">
                       +{p.points} 积分
                     </span>
-                    <span className="mt-1 text-[11px] leading-snug text-[var(--lyco-sys-on-surface-variant)]">
+                    <span className="mt-1 text-xs leading-snug text-[var(--lyco-sys-on-surface-variant)]">
                       {p.desc}
                     </span>
                   </button>

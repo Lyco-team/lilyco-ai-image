@@ -49,10 +49,10 @@ export function TemplatesTab({ locale, templates, onUseTemplate }: TemplatesTabP
             <div>
               <div className={`flex h-28 flex-col justify-between bg-gradient-to-br ${tpl.accent} p-4`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+                  <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-xs">
                     {isEn ? tpl.category_en || tpl.category : tpl.category}
                   </span>
-                  <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+                  <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-xs">
                     {tpl.aspect_ratio}
                   </span>
                 </div>
@@ -67,7 +67,7 @@ export function TemplatesTab({ locale, templates, onUseTemplate }: TemplatesTabP
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-[var(--lyco-sys-outline-variant)] px-4 py-3">
-              <Badge tone="default" className="font-mono text-[11px]">
+              <Badge tone="default" className="font-mono text-xs">
                 {tpl.model_id}
               </Badge>
               <Button variant="secondary" onClick={() => onUseTemplate(tpl)} className="min-h-10 px-3.5 text-xs">

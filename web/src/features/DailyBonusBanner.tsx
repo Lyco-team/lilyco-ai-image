@@ -45,7 +45,7 @@ export function DailyBonusBanner({
 
   if (!profile) {
     return (
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-gradient-to-r from-[var(--lyco-sys-accent-container)]/70 via-[var(--lyco-sys-surface-card)] to-[var(--lyco-sys-surface-container)] px-4 py-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--lyco-sys-outline-variant)] bg-gradient-to-r from-[var(--lyco-sys-accent-container)]/70 via-[var(--lyco-sys-surface-card)] to-[var(--lyco-sys-surface-container)] px-3 py-2.5 sm:mb-4 sm:gap-3 sm:px-4 sm:py-3">
         <div className="flex items-center gap-2.5 text-xs sm:text-sm">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--lyco-sys-primary)] text-[var(--lyco-sys-on-primary)]">
             <Gift className="h-4 w-4" />
@@ -56,7 +56,7 @@ export function DailyBonusBanner({
                 ? "Claim 60–120 Free Daily Bonus Points Every Day (Resets at 24:00 Beijing Time)"
                 : "每日登录抽领 60–120 当日有效体验点 · 免费畅玩 AI 交互小说 & Nano Banana 3 生图"}
             </p>
-            <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+            <p className="hidden text-xs text-[var(--lyco-sys-on-surface-variant)] sm:block">
               {isEn
                 ? "Daily bonus points are spent first before your permanent wallet balance."
                 : "当日有效 · 24:00 清零 · 优先扣除当日体验点，不扣永久充值积分"}
@@ -90,7 +90,7 @@ export function DailyBonusBanner({
                 ? `Today's ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} Daily Bonus Points are ready!`
                 : `今日 ${bonus.grant_min ?? 60}–${bonus.grant_max ?? 120} 点「当日有效体验点」待抽取！`}
             </p>
-            <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+            <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
               {isEn
                 ? "Use for AI Interactive Fiction (1 pt/turn) & Nano Banana 3 images. Expires at 24:00 UTC+8."
                 : "随机盲盒掉落 · 可用于 AI 交互小说（1点/轮）与 Nano Banana 3 / Anima 生图，24:00 清零"}
@@ -123,7 +123,7 @@ export function DailyBonusBanner({
           </span>
           <span className="text-[var(--lyco-sys-on-surface-variant)]">/ {bonus.granted_points}</span>
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lyco-sys-surface-container)] px-2.5 py-0.5 text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lyco-sys-surface-container)] px-2.5 py-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
           <Clock className="h-3 w-3" />
           {isEn ? `Resets in ${formatCountdown(leftSec)}` : `24:00 清零倒计时 ${formatCountdown(leftSec)}`}
         </span>
@@ -137,7 +137,7 @@ export function DailyBonusBanner({
         <button
           type="button"
           onClick={onOpenTopup}
-          className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[var(--lyco-sys-accent-container)] px-3 text-[11px] font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90"
+          className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[var(--lyco-sys-accent-container)] px-3 text-xs font-semibold text-[var(--lyco-sys-on-accent-container)] transition hover:opacity-90"
         >
           <Wallet className="h-3 w-3" />
           {isEn ? "Quick Top-up (¥5+)" : "微信/支付宝 5 元快充"}
@@ -146,7 +146,7 @@ export function DailyBonusBanner({
           href="https://lilyco42.top/#/memberships?sku=ai_trial_7d"
           target="_blank"
           rel="noreferrer"
-          className="hidden min-h-8 items-center rounded-full border border-[var(--lyco-sys-outline-variant)] px-3 text-[11px] font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:text-[var(--lyco-sys-on-surface)] sm:inline-flex"
+          className="hidden min-h-8 items-center rounded-full border border-[var(--lyco-sys-outline-variant)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface-variant)] transition hover:text-[var(--lyco-sys-on-surface)] sm:inline-flex"
         >
           {isEn ? "¥4.9 7-Day AI Pass ↗" : "¥4.9 7天AI卡 ↗"}
         </a>

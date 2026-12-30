@@ -268,7 +268,7 @@ export function ReferenceWorkbench({
             {t(locale, "refHeaderTitle")}
           </span>
         </div>
-        <span className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+        <span className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
           {t(locale, "refHeaderHint")}
         </span>
       </div>
@@ -296,7 +296,7 @@ export function ReferenceWorkbench({
         })}
       </div>
 
-      <p className="text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+      <p className="text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
         {t(locale, activeModeCfg.descKey)}
       </p>
 
@@ -336,7 +336,7 @@ export function ReferenceWorkbench({
                           : t(locale, "refSlot1BadgeDefault")}
                     </Badge>
                   </div>
-                  <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+                  <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
                     {t(locale, "refSlot1Hint")}
                   </p>
                 </div>
@@ -358,7 +358,7 @@ export function ReferenceWorkbench({
                   type="button"
                   disabled={analyzing}
                   onClick={() => void runReversePrompt("full")}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[var(--lyco-sys-primary)] px-2.5 text-[11px] font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[var(--lyco-sys-primary)] px-2.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)] transition hover:opacity-90 disabled:opacity-50"
                 >
                   {analyzing ? <Loader2 className="h-3 w-3 animate-spin" /> : <ScanSearch className="h-3 w-3" />}
                   {analyzing ? t(locale, "refReversingBtn") : t(locale, "refReverseBtn")}
@@ -369,7 +369,7 @@ export function ReferenceWorkbench({
                     onChange({ referenceMode: "character_swap" });
                     setShowSlot2Manual(true);
                   }}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-[11px] font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
                 >
                   <UserRoundPen className="h-3 w-3 text-[var(--lyco-sys-accent)]" />
                   {t(locale, "refSwapQuickBtn")}
@@ -380,7 +380,7 @@ export function ReferenceWorkbench({
                     onChange({ referenceMode: "style_transfer" });
                     setShowSlot2Manual(true);
                   }}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-[11px] font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-2.5 text-xs font-medium text-[var(--lyco-sys-on-surface)] hover:border-[var(--lyco-sys-accent)]"
                 >
                   <Palette className="h-3 w-3 text-[var(--lyco-sys-accent)]" />
                   {t(locale, "refStyleQuickBtn")}
@@ -397,7 +397,7 @@ export function ReferenceWorkbench({
                     ? t(locale, "refUploadSlot1Swap")
                     : t(locale, "refUploadSlot1Default")}
               </span>
-              <span className="text-[11px]">{t(locale, "refUploadFormatHint")}</span>
+              <span className="text-xs">{t(locale, "refUploadFormatHint")}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -442,7 +442,7 @@ export function ReferenceWorkbench({
                       ? t(locale, "refSlot2BadgeSwap")
                       : t(locale, "refSlot2BadgeStyle")}
                   </Badge>
-                  <p className="text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+                  <p className="text-xs text-[var(--lyco-sys-on-surface-variant)]">
                     {referenceMode === "character_swap"
                       ? t(locale, "refSlot2DescSwap")
                       : t(locale, "refSlot2DescStyle")}
@@ -465,7 +465,7 @@ export function ReferenceWorkbench({
                     ? t(locale, "refUploadSlot2Swap")
                     : t(locale, "refUploadSlot2Style")}
                 </span>
-                <span className="text-[11px]">
+                <span className="text-xs">
                   {referenceMode === "character_swap"
                     ? t(locale, "refUploadSlot2SubSwap")
                     : t(locale, "refUploadSlot2SubStyle")}
@@ -489,7 +489,7 @@ export function ReferenceWorkbench({
         <button
           type="button"
           onClick={() => setShowSlot2Manual(true)}
-          className="text-[11px] font-medium text-[var(--lyco-sys-accent)] underline underline-offset-4 hover:opacity-80"
+          className="text-xs font-medium text-[var(--lyco-sys-accent)] underline underline-offset-4 hover:opacity-80"
         >
           {t(locale, "refAddSlot2Btn")}
         </button>
@@ -516,7 +516,7 @@ export function ReferenceWorkbench({
               type="button"
               onClick={() => void runReversePrompt("full")}
               disabled={analyzing}
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
+              className="inline-flex items-center gap-1 text-xs text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
             >
               <RefreshCw className={`h-3 w-3 ${analyzing ? "animate-spin" : ""}`} />
               {t(locale, "refReanalyzeBtn")}
@@ -538,7 +538,7 @@ export function ReferenceWorkbench({
                   key={k}
                   className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] px-2.5 py-1.5"
                 >
-                  <div className="text-[10px] font-semibold text-[var(--lyco-sys-accent)]">{k}</div>
+                  <div className="text-xs font-semibold text-[var(--lyco-sys-accent)]">{k}</div>
                   <div className="mt-0.5 leading-relaxed text-[var(--lyco-sys-on-surface)]">{v}</div>
                 </div>
               ))}
@@ -546,10 +546,10 @@ export function ReferenceWorkbench({
 
           {analysis.study_notes.length > 0 && (
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container-low)] p-2.5">
-              <div className="mb-1 text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+              <div className="mb-1 text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
                 {t(locale, "refStudyNotesTitle")}
               </div>
-              <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
                 {analysis.study_notes.map((note, idx) => (
                   <li key={idx}>{note}</li>
                 ))}
@@ -560,14 +560,14 @@ export function ReferenceWorkbench({
           <div className="space-y-2">
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+                <span className="text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
                   {t(locale, "refPromptZhLabel")}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => copyText("zh", analysis.prompt_zh)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[10px] text-[var(--lyco-sys-on-surface-variant)]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]"
                   >
                     {copiedField === "zh" ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
                     {t(locale, "refCopyBtn")}
@@ -575,7 +575,7 @@ export function ReferenceWorkbench({
                   <button
                     type="button"
                     onClick={() => applyPrompt(analysis.prompt_zh)}
-                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
+                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
                     {t(locale, "refFillPromptBtn")}
                   </button>
@@ -586,14 +586,14 @@ export function ReferenceWorkbench({
 
             <div className="rounded-lg border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-control)] p-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+                <span className="text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
                   {t(locale, "refPromptEnLabel")}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => copyText("en", analysis.prompt_en)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-[10px] text-[var(--lyco-sys-on-surface-variant)]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] px-2 py-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]"
                   >
                     {copiedField === "en" ? <Check className="h-3 w-3 text-[var(--lyco-sys-accent)]" /> : <Copy className="h-3 w-3" />}
                     {t(locale, "refCopyBtn")}
@@ -601,13 +601,13 @@ export function ReferenceWorkbench({
                   <button
                     type="button"
                     onClick={() => applyPrompt(analysis.prompt_en)}
-                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
+                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
                     {t(locale, "refFillEnBtn")}
                   </button>
                 </div>
               </div>
-              <p className="font-mono text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
+              <p className="font-mono text-xs leading-relaxed text-[var(--lyco-sys-on-surface-variant)]">
                 {analysis.prompt_en}
               </p>
             </div>
@@ -615,7 +615,7 @@ export function ReferenceWorkbench({
             {analysis.reusable_style_prompt && (
               <div className="rounded-lg border border-[var(--lyco-sys-accent)]/40 bg-[var(--lyco-sys-accent-container)]/35 p-2.5">
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[var(--lyco-sys-on-surface)]">
+                  <span className="text-xs font-semibold text-[var(--lyco-sys-on-surface)]">
                     {t(locale, "refReusableStyleLabel")}
                   </span>
                   <button
@@ -626,12 +626,12 @@ export function ReferenceWorkbench({
                         "style_transfer",
                       )
                     }
-                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--lyco-sys-on-primary)]"
+                    className="rounded-full bg-[var(--lyco-sys-primary)] px-2.5 py-0.5 text-xs font-semibold text-[var(--lyco-sys-on-primary)]"
                   >
                     {t(locale, "refApplyStyleBtn")}
                   </button>
                 </div>
-                <p className="font-mono text-[11px] leading-relaxed text-[var(--lyco-sys-on-surface)]">
+                <p className="font-mono text-xs leading-relaxed text-[var(--lyco-sys-on-surface)]">
                   {analysis.reusable_style_prompt}
                 </p>
               </div>

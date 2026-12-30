@@ -371,7 +371,7 @@ export function StoryTab({
                 <BookOpen className="h-4 w-4 text-[var(--lyco-sys-accent)]" />
                 {isEn ? "Character & Story Cards" : "剧本与角色卡库"}
               </h2>
-              <p className="mt-0.5 text-[11px] text-[var(--lyco-sys-on-surface-variant)]">
+              <p className="mt-0.5 text-xs text-[var(--lyco-sys-on-surface-variant)]">
                 {isEn
                   ? "Built-in worlds + Chub / SillyTavern PNG/JSON import"
                   : "精选中文剧场 · 支持导入 Chub / SillyTavern 角色卡"}
@@ -420,7 +420,7 @@ export function StoryTab({
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
                   categoryFilter === cat
                     ? "bg-[var(--lyco-sys-primary)] text-[var(--lyco-sys-on-primary)]"
                     : "bg-[var(--lyco-sys-surface-container)] text-[var(--lyco-sys-on-surface-variant)] hover:text-[var(--lyco-sys-on-surface)]"
@@ -467,11 +467,11 @@ export function StoryTab({
                         </span>
                         <Badge tone={active ? "indigo" : "default"}>{card.category}</Badge>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[var(--lyco-sys-on-surface-variant)]">
+                      <p className="mt-1 line-clamp-2 text-xs leading-snug text-[var(--lyco-sys-on-surface-variant)]">
                         {card.tagline}
                       </p>
                       {turnCount > 0 && (
-                        <span className="mt-1 inline-block text-[10px] font-medium text-[var(--lyco-sys-accent)]">
+                        <span className="mt-1 inline-block text-xs font-medium text-[var(--lyco-sys-accent)]">
                           已推进 {turnCount} 幕
                         </span>
                       )}
@@ -558,7 +558,7 @@ export function StoryTab({
                         type="button"
                         disabled={Boolean(drawingEntryId)}
                         onClick={() => void handleIllustrate(entry)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-[11px] font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)] disabled:opacity-50"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-container)] px-3 text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:bg-[var(--lyco-sys-surface-container-high)] disabled:opacity-50"
                       >
                         {drawingEntryId === entry.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -609,7 +609,7 @@ export function StoryTab({
 
               {lastAssistant?.choices && lastAssistant.choices.length > 0 && (
                 <div className="space-y-1.5">
-                  <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--lyco-sys-on-surface-variant)]">
+                  <span className="flex items-center gap-1 text-xs font-semibold text-[var(--lyco-sys-on-surface-variant)]">
                     <Sparkles className="h-3 w-3 text-[var(--lyco-sys-accent)]" />
                     点击直接选择下一步分支，或在下方自由输入你的行动：
                   </span>
@@ -622,7 +622,7 @@ export function StoryTab({
                         onClick={() => void handleAction(choice)}
                         className="flex items-center gap-2.5 rounded-xl border border-[var(--lyco-sys-outline-variant)] bg-[var(--lyco-sys-surface-card)] px-3.5 py-2.5 text-left text-xs font-medium text-[var(--lyco-sys-on-surface)] transition hover:border-[var(--lyco-sys-accent)] hover:bg-[var(--lyco-sys-accent-container)]/35 disabled:opacity-50 sm:text-sm"
                       >
-                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--lyco-sys-accent-container)] font-mono text-[11px] font-bold text-[var(--lyco-sys-on-accent-container)]">
+                        <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--lyco-sys-accent-container)] font-mono text-xs font-bold text-[var(--lyco-sys-on-accent-container)]">
                           {idx + 1}
                         </span>
                         <span>{choice}</span>
